@@ -151,6 +151,15 @@ class AlbumDownloader(CbzArchiveMixin):
         )
         self._init_storage()
 
+    def close(self) -> None:
+        """Close the HTTP session of this album (its open connections and buffers)."""
+        session = getattr(self, "session", None)
+        if session is not None:
+            try:
+                session.close()
+            except Exception:  # pylint: disable=broad-except
+                pass
+
     def _init_storage(self) -> None:
         """Pick (or create) the album folder and reset the per-album counters.
 

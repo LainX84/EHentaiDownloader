@@ -43,6 +43,11 @@ BOOL_SETTINGS = ("auto_rename", "cbz_archive", "comic_info", "check_updates", "t
 COUNTER_RESET_HOUR = 6   # the "today" image counter starts again every day at 06:00
 COUNTER_SAVE_EVERY = 30  # seconds between saves of the counter while images are downloading
 
+# A batch cut off by a container restart (crash, out of memory, host reboot, image update)
+# starts again by itself: settings.json remembers that a batch was running.
+AUTO_RESUME_DELAY = 15   # seconds after the start before the interrupted batch resumes
+AUTO_RESUME_MAX = 5      # restarts in a row of the same batch before giving up (no endless loop)
+
 
 class EngineError(Exception):
     """A request that can't be done now (shown to the user as is)."""
@@ -212,6 +217,7 @@ class Engine:
                      "removed from E-Hentai can't be downloaded. Add them from the Account window.")
         if self.settings.get("check_updates", True):
             threading.Thread(target=self._startup_update_check, daemon=True).start()
+        self._schedule_auto_resume()
 
     # ------------------------------------------------------------------ settings
 
@@ -452,6 +458,64 @@ class Engine:
         """Status line (bottom of the page)."""
         self._q.put(("STATUS", text))
 
+    # ------------------------------------------------------------------ resume after a restart
+
+    def _set_batch_running(self, running: bool) -> None:
+        """Remember in settings.json whether a batch is downloading (lock held).
+
+        True while the batch runs; False when it ends, is paused, stopped or cancelled: only a
+        batch cut off by a restart is resumed by itself.
+        """
+        if bool(self.settings.get("batch_running", False)) == running:
+            return
+        self.settings["batch_running"] = running
+        self._save_settings()
+
+    def _schedule_auto_resume(self) -> None:
+        """At start-up: if the last run was cut off during a batch, start it again shortly."""
+        with self._lock:
+            if not self.settings.get("batch_running"):
+                return
+            try:
+                attempts = int(self.settings.get("auto_resume_count", 0) or 0)
+            except (TypeError, ValueError):
+                attempts = 0
+            if not self._entries():
+                self.settings["auto_resume_count"] = 0
+                self._set_batch_running(False)
+                return
+            if attempts >= AUTO_RESUME_MAX:
+                self.settings["auto_resume_count"] = 0
+                self._set_batch_running(False)
+                self.log("WARNING", f"The batch was interrupted by {attempts} restarts in a row: it is not "
+                                    "resumed by itself again. Check the log, then press Start Batch.")
+                return
+        self.log("Resume", f"The program restarted while a batch was downloading: it resumes by itself in "
+                           f"{AUTO_RESUME_DELAY} s from where it was (pages already on disk are skipped).")
+        self._set_status(f"↻ Interrupted batch: resuming in {AUTO_RESUME_DELAY} s…")
+        timer = threading.Timer(AUTO_RESUME_DELAY, self._auto_resume)
+        timer.daemon = True
+        timer.start()
+
+    def _auto_resume(self) -> None:
+        """Timer: start the interrupted batch again (unless the user already started something)."""
+        with self._lock:
+            if self.mode or not self.settings.get("batch_running"):
+                return
+            try:
+                attempts = int(self.settings.get("auto_resume_count", 0) or 0)
+            except (TypeError, ValueError):
+                attempts = 0
+            self.settings["auto_resume_count"] = attempts + 1
+            self._save_settings()
+        append_session_banner("INTERRUPTED BATCH RESUMED AUTOMATICALLY")
+        try:
+            self.start_batch(auto=True)
+        except EngineError as err:
+            with self._lock:
+                self._set_batch_running(False)
+            self.log("Resume", f"The interrupted batch could not be resumed: {err}")
+
     # ------------------------------------------------------------------ ban / pause
 
     def _on_ban(self, until: float) -> None:
@@ -467,6 +531,8 @@ class Engine:
             if not throttle.is_paused():
                 throttle.set_paused(True)
                 self._save_urls_txt()
+                if self.mode == "batch":
+                    self._set_batch_running(False)  # paused on purpose: stays paused after a restart
                 append_session_banner("DOWNLOAD PAUSED BY THE USER")
                 self._set_status("⏸ Paused: list and partial album saved. Press Resume.")
                 self.log("Pause", "Downloads paused (images already being received finish first). URLs.txt "
@@ -475,6 +541,8 @@ class Engine:
                                   "already on disk.")
                 return True
             throttle.set_paused(False)
+            if self.mode == "batch":
+                self._set_batch_running(True)
             append_session_banner("DOWNLOAD RESUMED BY THE USER")
             self._set_status("▶ Downloads resumed.")
             self.log("Resume", "Downloads resumed.")
@@ -503,6 +571,7 @@ class Engine:
             append_session_banner("STOP REQUESTED BY THE USER")
             self.log("Stop", "Stop requested: " + what)
             self._stop_requested = True
+            self._set_batch_running(False)
             if self._batch:
                 self._batch["accepting"] = False   # links added from now on wait for the next batch
                 self._touch_lines()
@@ -519,6 +588,7 @@ class Engine:
             if self._cancel_requested:
                 return
             self._cancel_requested = True
+            self._set_batch_running(False)
             # Status first: the workers may end (and the cleanup set its own status) right after
             self.status = "✖ Cancelling: waiting for the images being received to end…"
             append_session_banner("CANCEL REQUESTED BY THE USER")
@@ -1004,8 +1074,11 @@ class Engine:
         self._append_log(ts(), "Verify completed", summary + (f". {est}" if est else ""))
         self._sort_lines()
 
-    def start_batch(self, remove_duplicates: bool = False) -> None:
-        """'Start Batch': download every link of the list; links added later join the batch."""
+    def start_batch(self, remove_duplicates: bool = False, auto: bool = False) -> None:
+        """'Start Batch': download every link of the list; links added later join the batch.
+
+        auto=True: started by itself after a restart (see _schedule_auto_resume).
+        """
         with self._lock:
             if self.mode:
                 raise EngineError("A download is already in progress. Wait for it to finish first.")
@@ -1018,6 +1091,10 @@ class Engine:
             self._clear_marks()
             fmt, rename, cbz = self._options()
             self._begin("batch", "Batch Total:")
+            if not auto:
+                self.settings["auto_resume_count"] = 0
+            self._set_batch_running(True)
+            self._save_settings()
             self._batch = {
                 "queues": {lane: deque() for lane in throttle.SITES},
                 "lane_running": {lane: False for lane in throttle.SITES},
@@ -1413,6 +1490,9 @@ class Engine:
         from src.general_utils import validate_gallery_url  # pylint: disable=import-outside-toplevel
         with self._lock:
             was_batch = self.mode == "batch"
+            if was_batch:  # the batch reached its end: nothing to resume after a restart
+                self.settings["auto_resume_count"] = 0
+                self._set_batch_running(False)
             run_mode = self.mode
             self.mode = None
             self._save_counter()

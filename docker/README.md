@@ -71,6 +71,11 @@ Albums are downloaded into `temp/` and moved to `E-Hentai/`, `nhentai/` or `hito
 so the site folders never hold half albums. A stopped download is resumed from where it was,
 skipping the pages already on disk.
 
+If the container restarts while a batch is downloading (crash, out of memory, host reboot, image
+update), the batch **starts again by itself** 15 seconds after the start, from where it was. A batch
+that was paused, stopped or cancelled is not started again. After 5 restarts in a row of the same
+batch it stops resuming by itself and says so in the log.
+
 ## Environment variables
 
 | Variable | Default | Meaning |
@@ -79,6 +84,7 @@ skipping the pages already on disk.
 | `EHD_DATA_DIR` | `/data` | Albums, `temp/`, `cookies.json` |
 | `EHD_CONFIG_DIR` | `/config` | Lists, settings, log |
 | `EHD_PORT` | `8000` | Port of the web page inside the container |
+| `MALLOC_ARENA_MAX` | `2` | Memory arenas of the C library: keeps the memory steady during long batches (already set in the image) |
 
 ---
 

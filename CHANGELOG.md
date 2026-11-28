@@ -6,6 +6,24 @@ All notable changes to this fork of EHentai Downloader. Versions follow the rele
 
 ## [Unreleased]
 
+## [2.2.2] – 2026-11-28
+
+### Fixed
+- **Docker / web: memory grew until the container was killed** during long batches (with a
+  768 MB limit, about every 40 minutes): every download / conversion thread got its own memory
+  arena of the C library, never given back. The image now sets `MALLOC_ARENA_MAX=2`; the speed of
+  the downloads does not change.
+- Each gallery closes its HTTP session as soon as it is over (desktop and Docker / web), instead
+  of leaving its connections open until Python cleans them up. The requests to the sites are the
+  same as before.
+
+### Added
+- **Docker / web: an interrupted batch resumes by itself**: if the container restarts while a
+  batch is downloading, the batch starts again by itself 15 s after the start, from where it was
+  (pages already on disk are skipped). `settings.json` remembers it as `batch_running`. A paused,
+  stopped or cancelled batch is left as it is; after 5 restarts in a row of the same batch it
+  stops trying and says so in the log.
+
 ## [2.2.1] – 2026-11-27
 
 ### Added

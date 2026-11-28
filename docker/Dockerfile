@@ -12,7 +12,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     EHD_DATA_DIR=/data \
     EHD_CONFIG_DIR=/config \
-    EHD_PORT=8000
+    EHD_PORT=8000 \
+    MALLOC_ARENA_MAX=2
+
+# MALLOC_ARENA_MAX=2: without it glibc gives each download / conversion thread its own memory
+# arena (up to 64 MB each, never given back), so the process slowly grows to hundreds of MB and
+# a container with a memory limit is killed. Two arenas cost no noticeable speed here.
 
 # tzdata: log times in the zone of the TZ variable (e.g. TZ=Europe/Rome)
 RUN apt-get update \

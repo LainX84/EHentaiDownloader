@@ -17,6 +17,12 @@
 
 ---
 
+## What's new in 2.2.2
+
+- 🐳 **Docker / web: steady memory**: the image sets `MALLOC_ARENA_MAX=2`, so the container no longer grows until its memory limit during long batches (it was killed and restarted, and the batch looked stopped).
+- ↻ **Docker / web: interrupted batch resumed by itself**: if the container restarts while a batch is downloading (crash, host reboot, image update), the batch starts again by itself after 15 s, skipping the pages already on disk. A paused, stopped or cancelled batch is left as it is.
+- 🔌 Each gallery closes its connections as soon as it is over (desktop and Docker / web).
+
 ## What's new in 2.2.1
 
 - 🏷️ **Merged favorite tags**: similar tags can count as one favorite, with one label, colour and folder (*gender bender + gender morph + gender change*, *netorare + netorase + netori*): *Merge into* / *Split* in **Settings → Favorite tags…**, or type `netorare, netorase, netori = NTR`.
@@ -309,8 +315,8 @@ The archive for your system is written to `release/` (PyInstaller can only build
 **Publishing a release** (maintainers): set `APP_VERSION` in `src/config.py`, add a section to `CHANGELOG.md`, commit, then push a tag with the same version:
 
 ```bash
-git tag v2.2.1
-git push origin v2.2.1
+git tag v2.2.2
+git push origin v2.2.2
 ```
 
 The GitHub workflow `.github/workflows/release.yml` builds Windows, macOS (Apple Silicon and Intel) and Linux on GitHub's servers and attaches the four archives to a new release with generated notes. *Actions → Build release → Run workflow* makes a test build without publishing (the archives can be downloaded from the run page).

@@ -697,6 +697,7 @@ def _download_album_once(  # pylint: disable=too-many-arguments,too-many-positio
 ) -> tuple[bool, list[str]]:
     """download_album() without the second try after a connection loss."""
     failed_items: list[str] = []
+    album_downloader = None
     remember_gallery_name(url, name_hint)
     if not (nhentai.is_nhentai_url(url) or hitomi.is_hitomi_url(url)) and not has_account_cookies():
         live_manager.update_log(
@@ -749,6 +750,9 @@ def _download_album_once(  # pylint: disable=too-many-arguments,too-many-positio
             remember_gallery_info(url, status="BAD", problem=short_problem(str(exc)))
         update_failed_url(url, has_failures=True)
         return False, failed_items
+    finally:
+        if album_downloader is not None:
+            album_downloader.close()  # free the connections of this gallery at once
 
 
 def initialize_managers() -> LiveManager:
