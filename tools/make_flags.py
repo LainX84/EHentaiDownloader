@@ -7,7 +7,7 @@ flag-icons (https://github.com/lipis/flag-icons) is MIT licensed. To run it agai
     python tools/make_flags.py package/flags/4x3
 
 Every flag is 4:3, HEIGHT pixels high, with a thin grey border (white flags such as Japan
-and England stay visible on a white list). The program scales it down to the text height.
+and Korea stay visible on a white list). The program scales it down to the text height.
 """
 
 from __future__ import annotations

@@ -343,7 +343,7 @@ function groupLines() {
 
 function groupCount(group) {
   const links = group.lines.filter(({ line }) => line.site && line.text.trim()).length;
-  if (!links) return "empty";
+  if (!links) return group.lines.length ? "no links" : "";
   const n = (state) => group.lines.filter(({ line }) => line.state === state).length;
   const parts = [`${links} link${links !== 1 ? "s" : ""}`];
   if (n("active")) parts.push("⬇ downloading");
@@ -361,22 +361,23 @@ function renderLines() {
   const scrolls = {};
   wrap.querySelectorAll(".site-list").forEach((sec) => {
     const box = sec.querySelector(".list");
+    if (!box) return;
     scrolls[sec.dataset.lane] = { top: box.scrollTop, atBottom: box.scrollTop + box.clientHeight >= box.scrollHeight - 4 };
   });
   wrap.replaceChildren();
   for (const group of groupLines()) {
-    const box = el("div", { class: "list" });
-    const section = el("div", { class: `site-list${group.lines.length ? "" : " empty-site"}`, "data-lane": group.lane },
-      el("div", { class: "site-head" },
-        el("img", { src: `/sitelogo/${group.logo}`, alt: "" }),
-        el("b", { text: group.title }),
-        el("span", { class: "count", text: groupCount(group) })),
-      box);
-    wrap.append(section);
+    const head = el("div", { class: "site-head" },
+      el("img", { src: `/sitelogo/${group.logo}`, alt: "" }),
+      el("b", { text: group.title }),
+      el("span", { class: "count", text: groupCount(group) }));
+    // A site without links is only its title row (no empty box taking space)
     if (!group.lines.length) {
-      box.append(el("div", { class: "empty", text: "No links of this site: paste links above (or Ctrl+V here)." }));
+      head.append(el("span", { class: "hint", text: "no links of this site" }));
+      wrap.append(el("div", { class: "site-list empty-site", "data-lane": group.lane }, head));
       continue;
     }
+    const box = el("div", { class: "list" });
+    wrap.append(el("div", { class: "site-list", "data-lane": group.lane }, head, box));
     renderGroup(box, group);
     const saved = scrolls[group.lane];
     if (saved) box.scrollTop = saved.atBottom ? box.scrollHeight : saved.top;

@@ -17,6 +17,11 @@
 
 ---
 
+## What's new in 2.2.4
+
+- 🇬🇧 **Union Jack for English**: English galleries now show the flag of the United Kingdom (desktop and Docker / web).
+- 🐳 **Docker / web: Batch Download page fixed**: with the three site lists the status bar no longer covers the buttons, the progress bars and the log; each list is as tall as its lines and a site without links is only its title row. The language flags are bigger and outlined, and after an update the browser loads the new page files at once.
+
 ## What's new in 2.2.3
 
 - 🗂️ **Batch Download split by site**: three lists one under the other — *E-Hentai / ExHentai*, *nhentai* and *hitomi* — each with its logo and counters (downloading, waiting, done, failed), so you can follow the three sites downloading at the same time. Pasted or dropped links go in the list of their site by themselves; ▲ ▼ ✖ work inside each list.
@@ -24,12 +29,6 @@
 - 📶 **Steadier downloads**: a short network hiccup no longer fails a hitomi gallery at once (the program waits and asks again), systems without IPv6 connect over IPv4 only, clearer network errors in the log, and no more empty folders left in `temp/`.
 
 Desktop and Docker / web alike.
-
-## What's new in 2.2.2
-
-- 🐳 **Docker / web: steady memory**: the image sets `MALLOC_ARENA_MAX=2`, so the container no longer grows until its memory limit during long batches (it was killed and restarted, and the batch looked stopped).
-- ↻ **Docker / web: interrupted batch resumed by itself**: if the container restarts while a batch is downloading (crash, host reboot, image update), the batch starts again by itself after 15 s, skipping the pages already on disk. A paused, stopped or cancelled batch is left as it is.
-- 🔌 Each gallery closes its connections as soon as it is over (desktop and Docker / web).
 
 All changes, also of earlier versions: [CHANGELOG.md](CHANGELOG.md).
 
@@ -264,7 +263,7 @@ The batch editor is split by site: *E-Hentai / ExHentai* (`EHENTAI` and `EXHENTA
 | :--- | :--- |
 | `✅` / `❌` | Whether the gallery page could be read with this link |
 | Site | `EHENTAI`, `EXHENTAI`, `NHENTAI` or `HITOMI` (shown as a logo) |
-| Language | Two-letter code of the gallery language (`JA`, `EN`, `ZH`, `KO`…; blank when unknown), shown as a flag: England for English, Brazil for Portuguese. It comes from the gallery tags; an E-Hentai / ExHentai gallery without a language tag is Japanese |
+| Language | Two-letter code of the gallery language (`JA`, `EN`, `ZH`, `KO`…; blank when unknown), shown as a flag: Union Jack for English, Brazil for Portuguese. It comes from the gallery tags; an E-Hentai / ExHentai gallery without a language tag is Japanese |
 | Tag | The [favorite tag](#1-gui-recommended) of the gallery with the highest priority (blank if none); the column is as wide as the longest favorite label |
 | `123` | Number of images (pages) of the gallery (`-` when unknown) |
 | Title | Gallery title; for `❌` lines the link followed by a short reason |
@@ -321,8 +320,8 @@ The archive for your system is written to `release/` (PyInstaller can only build
 **Publishing a release** (maintainers): set `APP_VERSION` in `src/config.py`, add a section to `CHANGELOG.md`, commit, then push a tag with the same version:
 
 ```bash
-git tag v2.2.3
-git push origin v2.2.3
+git tag v2.2.4
+git push origin v2.2.4
 ```
 
 The GitHub workflow `.github/workflows/release.yml` builds Windows, macOS (Apple Silicon and Intel) and Linux on GitHub's servers and attaches the four archives to a new release with generated notes. *Actions → Build release → Run workflow* makes a test build without publishing (the archives can be downloaded from the run page).

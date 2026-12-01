@@ -11,7 +11,7 @@ import platform
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -310,8 +310,21 @@ def create_app(data_dir: Path, config_dir: Path) -> FastAPI:
         return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
 
     @app.get("/")
-    def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+    def index() -> HTMLResponse:
+        # ?v=<version> on app.css / app.js: after an update the browser loads the new files at once
+        # instead of mixing the new page with the CSS / JS of the old version still in its cache.
+        page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        for name in ("app.css", "app.js"):
+            page = page.replace(f"/static/{name}\"", f"/static/{name}?v={config.APP_VERSION}\"")
+        return HTMLResponse(page, headers={"Cache-Control": "no-cache"})
+
+    @app.middleware("http")
+    async def revalidate_static(request, call_next):
+        """Static files are checked with the server on every load (cheap: 304 when unchanged)."""
+        response = await call_next(request)
+        if request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.mount("/assets", StaticFiles(directory=paths.resource("assets")), name="assets")

@@ -33,7 +33,7 @@ CODES = {
 
 # code -> flag (flag-icons name): the country most galleries in that language come from
 FLAGS = {
-    "JA": "jp", "EN": "gb-eng", "ZH": "cn", "KO": "kr", "ES": "es", "FR": "fr", "DE": "de",
+    "JA": "jp", "EN": "gb", "ZH": "cn", "KO": "kr", "ES": "es", "FR": "fr", "DE": "de",
     "IT": "it", "RU": "ru", "PT": "br", "TH": "th", "VI": "vn", "ID": "id", "PL": "pl",
     "NL": "nl", "TR": "tr", "UK": "ua", "AR": "arab", "HU": "hu", "CS": "cz", "EL": "gr",
     "HE": "il", "TL": "ph", "FI": "fi", "SV": "se", "NO": "no", "DA": "dk", "RO": "ro",

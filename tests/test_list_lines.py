@@ -139,7 +139,7 @@ def test_every_language_has_its_flag():
     flags = Path(__file__).resolve().parent.parent / "assets" / "flags"
     for code in languages.FLAGS:
         assert (flags / languages.flag_file(code)).is_file(), code
-    assert languages.flag_file("EN") == "en.png" and languages.FLAGS["EN"] == "gb-eng"
+    assert languages.flag_file("EN") == "en.png" and languages.FLAGS["EN"] == "gb"
 
 
 def test_ehentai_language_from_the_gallery_details():

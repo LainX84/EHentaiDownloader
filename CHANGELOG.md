@@ -6,6 +6,24 @@ All notable changes to this fork of EHentai Downloader. Versions follow the rele
 
 ## [Unreleased]
 
+## [2.2.4] – 2026-12-02
+
+### Changed
+- **Union Jack for English** (desktop and Docker / web): English galleries show the flag of the
+  United Kingdom instead of the flag of England.
+
+### Fixed
+- **Web interface layout of the Batch Download** (Docker / web): with the three site lists the page
+  grew taller than the window and the status bar ended up on top of the buttons, the progress bars
+  and the log. The page now scrolls as a whole and the status bar stays at the bottom without
+  covering anything; each site list is as tall as its lines (up to about 8, then it scrolls) and a
+  site without links is only its title row.
+- **Language flags hard to see** (Docker / web): the flags are bigger and have a thin outline, so
+  white flags (such as Japan) no longer vanish on a light line.
+- **Old page files after an update** (Docker / web): `app.css` and `app.js` are loaded with the
+  version in their address and are re-checked on every load, so after updating the container the
+  browser no longer mixes the new page with the CSS / JS of the previous version in its cache.
+
 ## [2.2.3] – 2026-12-01
 
 ### Added
@@ -349,7 +367,8 @@ First release of the fork with ready-to-use apps.
 - **Start-up notice** (disclaimer: no warranty, developed with the help of Claude AI) with
   *Don't show this again for 30 days*; *Help* menu with GitHub page, license and about.
 
-[Unreleased]: https://github.com/LainX84/EHentaiDownloader/compare/v2.2.3...HEAD
+[Unreleased]: https://github.com/LainX84/EHentaiDownloader/compare/v2.2.4...HEAD
+[2.2.4]: https://github.com/LainX84/EHentaiDownloader/compare/v2.2.3...v2.2.4
 [2.2.3]: https://github.com/LainX84/EHentaiDownloader/compare/v2.2.2...v2.2.3
 [2.2.2]: https://github.com/LainX84/EHentaiDownloader/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/LainX84/EHentaiDownloader/compare/v2.2.0...v2.2.1
