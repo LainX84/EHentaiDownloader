@@ -47,6 +47,39 @@ class UrlListMixin:  # pylint: disable=too-few-public-methods,no-member
             self._decorate_line(self._batch_editor, line_no)
         self._editor_edit(action)
 
+    def _route_misplaced_lines(self) -> None:
+        """Move link lines typed in the list of another site to the list of their site.
+
+        Lines a running batch already took are left where they are.
+        """
+        editor = self._batch_editor
+        if self._closed or not hasattr(editor, "misplaced"):
+            return
+        if self._running and not self._batch_accepting:
+            return  # Verify Links / Retry follow the lines by number: nothing moves meanwhile
+        moved = 0
+        for _ in range(500):  # one line at a time: every move changes the line numbers
+            claimed = {line for line in range(1, editor.total_lines() + 1)
+                       if any(t.startswith("task_") for t in editor.tag_names(f"{line}.0"))}
+            found = editor.misplaced(skip_lines=claimed)
+            if not found:
+                break
+            line_no, lane = found[0]
+            text = editor.get(f"{line_no}.0", f"{line_no}.end")
+            tags = [t for t in editor.tag_names(f"{line_no}.0") if t.endswith("_batch_line")]
+
+            def action(line_no=line_no, lane=lane, text=text, tags=tags) -> None:
+                editor.delete(f"{line_no}.0", f"{line_no + 1}.0")
+                local = editor.append_lines(lane, [text])
+                target = editor.global_line(lane, local)
+                for tag in tags:
+                    editor.tag_add(tag, f"{target}.0", f"{target}.end")
+                self._decorate_line(editor, target)
+            self._editor_edit(action)
+            moved += 1
+        if moved:
+            self._save_urls_txt(quiet=True)
+
     def _editor_entries(self) -> list[tuple[int, str, str]]:
         """Return (line number, url, gallery name) for every link line of the batch editor."""
         from src.cli.downloader import parse_url_line, remember_gallery_name
@@ -150,6 +183,8 @@ class UrlListMixin:  # pylint: disable=too-few-public-methods,no-member
 
     def _save_urls_txt(self, quiet: bool = False) -> None:
         """Save the batch editor content to URLs.txt (quiet: no status-bar message)."""
+        if not quiet:
+            self._route_misplaced_lines()
         content = self._batch_editor.get("1.0", END).strip("\n")
         content = content + "\n" if content else ""
         path = Path("URLs.txt")
@@ -256,16 +291,13 @@ class UrlListMixin:  # pylint: disable=too-few-public-methods,no-member
         from src.general_utils import validate_gallery_url
         from src.gui.workers import site_lane
 
+        with self._batch_lock:
+            if not self._batch_accepting:
+                return
+        # A link typed in the list of another site goes to its own list first
+        self._route_misplaced_lines()
         lines = self._batch_editor.get("1.0", "end-1c").splitlines()
-        # Lines already claimed (a task tag anywhere on the line, even if the user typed at its start)
-        claimed: set[int] = set()
-        for tag in self._batch_editor.tag_names():
-            if tag.startswith("task_"):
-                ranges = self._batch_editor.tag_ranges(tag)
-                for i in range(0, len(ranges), 2):
-                    first = int(str(ranges[i]).split(".", maxsplit=1)[0])
-                    last = int(str(ranges[i + 1]).split(".", maxsplit=1)[0])
-                    claimed.update(range(first, last + 1))
+        claimed = self._claimed_lines()
         with self._batch_lock:
             if not self._batch_accepting:
                 return
@@ -296,20 +328,27 @@ class UrlListMixin:  # pylint: disable=too-few-public-methods,no-member
                 if valid and not dup and not gallery_status(url):
                     self._verify_queue.put(task)
 
+    def _claimed_lines(self) -> set[int]:
+        """Lines a running batch already took (a task tag anywhere on the line, even if the user
+        typed at its start)."""
+        claimed: set[int] = set()
+        for tag in self._batch_editor.tag_names():
+            if tag.startswith("task_"):
+                ranges = self._batch_editor.tag_ranges(tag)
+                for i in range(0, len(ranges), 2):
+                    first = int(str(ranges[i]).split(".", maxsplit=1)[0])
+                    last = int(str(ranges[i + 1]).split(".", maxsplit=1)[0])
+                    claimed.update(range(first, last + 1))
+        return claimed
+
     def _on_task_active(self, task_id: int, cur_idx: int, total_cnt: int, label: str) -> None:
         """Highlight a line being downloaded (one per site can be active at the same time)."""
         line_no = self._task_line(task_id)
         if line_no:
             self._batch_editor.tag_remove("queued_batch_line", f"{line_no}.0", f"{line_no}.end")
             self._batch_editor.tag_add("active_batch_line", f"{line_no}.0", f"{line_no}.end")
-            # Scroll only when no other gallery downloading is on screen: with two sites at
-            # once the list would otherwise jump between them
-            others_visible = any(
-                (other := self._task_line(other_id)) and self._batch_editor.bbox(f"{other}.0")
-                for other_id in self._active_tasks if other_id != task_id
-            )
-            if not others_visible:
-                self._batch_editor.see(f"{line_no}.0")
+            # Every site has its own list: each one follows the gallery it is downloading
+            self._batch_editor.see(f"{line_no}.0")
         self._active_tasks[task_id] = label
         self._batch_counter = (cur_idx, total_cnt)
         self._show_active_tasks()
@@ -392,9 +431,13 @@ class UrlListMixin:  # pylint: disable=too-few-public-methods,no-member
         )
 
     def _estimate_tick(self) -> None:
-        """Refresh the image estimate under the batch list (once a second)."""
+        """Refresh the image estimate under the batch list and the site headers (once a second)."""
         if self._closed:
             return
+        try:
+            self._refresh_pane_counts()
+        except Exception:  # pylint: disable=broad-except
+            pass
         try:
             est = self._batch_estimate()
         except Exception:  # pylint: disable=broad-except
@@ -445,8 +488,8 @@ class UrlListMixin:  # pylint: disable=too-few-public-methods,no-member
     def _sort_batch_list(self) -> None:
         """Sort the list by site (E-Hentai / ExHentai, then nhentai, then hitomi), then size (fewer images first).
 
-        Done after Verify Links and when a batch starts: each site lane then goes down the list
-        one line after another, so the list does not jump up and down while it downloads.
+        Done after Verify Links and when a batch starts: each site's list then downloads from
+        the top down, one line after another.
         """
         from src.cli.downloader import gallery_status, parse_url_line, sort_lines_by_size
         lines = self._batch_editor.get("1.0", "end-1c").splitlines()

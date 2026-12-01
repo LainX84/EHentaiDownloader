@@ -48,7 +48,7 @@ NHENTAI_BLOCK_EXTRA_WAIT = (10, 15)  # Random extra seconds after the wait asked
 NHENTAI_BLOCK_DEFAULT_WAIT = 60      # Wait used when nhentai does not say how long (no Retry-After).
 NHENTAI_API_INTERVAL = 3.2      # Min. seconds between nhentai API requests (site limit: 20/min per IP).
 NHENTAI_API_INTERVAL_KEY = 1.4  # Same, with an nhentai API key in cookies.json (limit: 45/min per IP).
-APP_VERSION = "2.2.2"           # Shown next to the program name and in Help → About; release tags are v<APP_VERSION>.
+APP_VERSION = "2.2.3"           # Shown next to the program name and in Help → About; release tags are v<APP_VERSION>.
 PROJECT_URL = "https://github.com/LainX84/EHentaiDownloader"
 ISSUES_URL = f"{PROJECT_URL}/issues"
 UPSTREAM_URL = "https://github.com/Lysagxra/EHentaiDownloader"
@@ -94,6 +94,9 @@ RATE_LIMIT_SLEEPING_TIME = 60  # Time to wait when rate-limited (in seconds).
 BAN_EXTRA_WAIT = (30, 45)      # Extra seconds (random) waited after a temporary IP ban expires.
 BAN_DEFAULT_WAIT = 300         # Wait used when the ban page does not say how long the ban lasts.
 MAX_BAN_WAITS = 10             # Bans in a row tolerated on the same page before giving up on it.
+# Pauses (seconds) before asking again a site that does not answer (timeout, network unreachable)
+# while the rest of the internet works: short hiccups of the line or of the site's route.
+NETWORK_RETRY_DELAYS = (15, 45)
 
 # ============================
 # Session log rotation

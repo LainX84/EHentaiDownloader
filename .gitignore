@@ -200,6 +200,7 @@ settings.json
 stats.json
 tags.json
 logos/
+/flags/
 cookies.txt
 URLs.txt
 failed_downloads.txt

@@ -46,12 +46,14 @@ import string
 import threading
 import time
 from typing import NamedTuple
+from urllib.parse import urlparse
 
 import requests
 
 from src import throttle
 from src.config import (
     CONNECTION_TIMEOUT,
+    NETWORK_RETRY_DELAYS,
     HITOMI_BLOCK_DEFAULT_WAIT,
     HITOMI_CDN_DOMAIN,
     HITOMI_DATA_INTERVAL,
@@ -203,6 +205,11 @@ def _wait_data_slot() -> None:
         throttle.sleep(slot - now)
 
 
+def _host(url: str) -> str:
+    """Host name of a URL, for the log."""
+    return urlparse(url).netloc or url
+
+
 def fetch(session: requests.Session, url: str, referer: str | None = None,
           retries: int = PAGE_FETCH_RETRIES) -> requests.Response:
     """GET a hitomi data URL with hitomi pacing and polite retries.
@@ -221,8 +228,18 @@ def fetch(session: requests.Session, url: str, referer: str | None = None,
         except requests.ConnectionError as err:
             if throttle.wait_if_offline(err):
                 continue
-            last_error = f"server unreachable: {err}"
-            break  # DNS / refused: the caller may try another domain
+            reason, gone = throttle.describe_connection_error(err)
+            if gone:
+                last_error = f"server unreachable: {reason}"
+                break  # DNS / refused: the caller may try another domain
+            # Timeout / unreachable while the internet works: usually a short hiccup, wait longer
+            last_error = f"connection problem: {reason}"
+            logging.debug(f"Connection error on {url}: {err}")
+            if attempt < retries - 1:
+                delay = NETWORK_RETRY_DELAYS[min(attempt, len(NETWORK_RETRY_DELAYS) - 1)]
+                logging.warning(f"{_host(url)} does not answer ({reason}). Retry {attempt + 2}/{retries} in {delay}s...")
+                throttle.sleep(delay)
+            continue
         except requests.RequestException as err:
             last_error = f"network error: {err}"
         else:
@@ -396,7 +413,7 @@ def fetch_gallery_info(url: str, session: requests.Session | None = None) -> dic
         try:
             response = fetch(session, data_url, referer=reader_url(gid))
         except RuntimeError as err:
-            if attempt == 0 and "unreachable" in str(err) and _rediscover_domain(session, gid):
+            if attempt == 0 and "server unreachable" in str(err) and _rediscover_domain(session, gid):
                 continue
             message = f"Error reading hitomi gallery {gid}: {err}"
             logging.error(message)

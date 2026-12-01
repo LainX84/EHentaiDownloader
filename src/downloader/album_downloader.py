@@ -32,6 +32,7 @@ from src.crawler.crawler import Crawler
 from src.crawler.crawler_utils import extract_nl_value, get_picture_pages
 from src.file_utils import (
     create_download_directory,
+    remove_empty_folder,
     sanitize_directory_name,
     write_on_session_log,
 )
@@ -152,7 +153,15 @@ class AlbumDownloader(CbzArchiveMixin):
         self._init_storage()
 
     def close(self) -> None:
-        """Close the HTTP session of this album (its open connections and buffers)."""
+        """End of the album: close its HTTP session and drop its temp folder if it stayed empty.
+
+        The folder in temp/ is made when the album starts, so it stays empty when the album is
+        skipped (already packed as CBZ), fails before its first image or is packed into a CBZ
+        whose folder could not be removed at once.
+        """
+        download_path = getattr(self, "download_path", "")
+        if download_path:
+            remove_empty_folder(download_path, TEMP_FOLDER)
         session = getattr(self, "session", None)
         if session is not None:
             try:

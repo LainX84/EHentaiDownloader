@@ -20,7 +20,7 @@ import threading
 from pathlib import Path
 from urllib.parse import urlparse
 
-from src import hitomi, nhentai, stats, tags as tag_utils, throttle
+from src import hitomi, languages, nhentai, stats, tags as tag_utils, throttle
 from src.downloader.album_downloader import AlbumDownloader
 from src.downloader.hitomi_downloader import HitomiAlbumDownloader
 from src.downloader.nhentai_downloader import NHentaiAlbumDownloader
@@ -106,17 +106,19 @@ def _dedupe_keep_order(urls: list[str]) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# List lines:  STATUS SITE | TAG | IMAGES | TITLE | LINK
+# List lines:  STATUS SITE LANG | TAG | IMAGES | TITLE | LINK
 # ---------------------------------------------------------------------------
 # URLs.txt, the batch list and failed_downloads.txt show one gallery per line, in columns:
 #
-#     ✅ EHENTAI  |              |  35 | [Artist] Gallery title | https://e-hentai.org/g/1908257/7261eadc3e/
-#     ✅ NHENTAI  |   NETORARE   | 123 | [Artist] Other title | https://nhentai.net/g/694850/
-#     ✅ HITOMI   |              |  28 | Third title | https://hitomi.la/galleries/3105447.html
-#     ❌ EXHENTAI |              |  -  | https://exhentai.org/g/4077626/00cb5bea6/ — invalid link | https://exhentai.org/g/4077626/00cb5bea6/
+#     ✅ EHENTAI  JA |              |  35 | [Artist] Gallery title | https://e-hentai.org/g/1908257/7261eadc3e/
+#     ✅ NHENTAI  EN |   NETORARE   | 123 | [Artist] Other title | https://nhentai.net/g/694850/
+#     ✅ HITOMI   KO |              |  28 | Third title | https://hitomi.la/galleries/3105447.html
+#     ❌ EXHENTAI    |              |  -  | https://exhentai.org/g/4077626/00cb5bea6/ — invalid link | <same link>
 #
 #   STATUS  ✅ = the gallery page was read correctly, ❌ = it could not be read
 #   SITE    EHENTAI / EXHENTAI / NHENTAI / HITOMI (the windows show the site logo instead)
+#   LANG    language of the gallery (src.languages: JA, EN, ZH...; blank when unknown); the
+#           windows show its flag instead
 #   TAG     the favorite tag of the gallery with the highest priority (blank if none); the
 #           column is as wide as the longest favorite label
 #   IMAGES  number of images (pages) of the gallery ('-' when unknown)
@@ -125,7 +127,8 @@ def _dedupe_keep_order(urls: list[str]) -> list[str]:
 #
 # The windows hide only the LINK: it is still there for downloads, Retry and the log.
 # The program fills these columns in itself (Verify Links / after a download). A plain URL
-# per line is also accepted, as are the older "✅ SITE | [TAG |] TITLE | IMAGES | LINK",
+# per line is also accepted, as are the older "✅ SITE | TAG | IMAGES | TITLE | LINK" (no LANG),
+# "✅ SITE | [TAG |] TITLE | IMAGES | LINK",
 # "GOOD | 35 | title | URL" and "URL  # title" forms.
 
 _LEGACY_LINE_RE = re.compile(r"^(\S+)(?:\s+#\s*(.*))?$")
@@ -136,7 +139,8 @@ SITE_NAMES = ("EHENTAI", "EXHENTAI", "NHENTAI", "HITOMI")
 PROBLEM_SEP = " — "  # between the link and the reason in the TITLE column of a ❌ line
 
 # What is known about each gallery, keyed by gallery id (see _album_key):
-# {"title": str, "images": int, "status": "GOOD"/"BAD", "problem": str, "tags": [...], "badge": str}
+# {"title": str, "images": int, "status": "GOOD"/"BAD", "problem": str, "tags": [...], "badge": str,
+#  "lang": str}
 _gallery_info: dict[str, dict] = {}
 
 
@@ -165,6 +169,7 @@ def remember_gallery_info(  # pylint: disable=too-many-arguments,too-many-positi
     problem: str | None = None,
     tags: list[str] | None = None,
     badge: str | None = None,
+    lang: str | None = None,
 ) -> None:
     """Store what is known about a gallery (only the given, non-empty values are updated)."""
     if not url:
@@ -183,6 +188,8 @@ def remember_gallery_info(  # pylint: disable=too-many-arguments,too-many-positi
         tag_utils.record_gallery(_name_key(url), tags)  # listed in Settings → Favorite tags…
     if badge is not None and "tags" not in info:
         info["badge"] = badge
+    if lang and languages.is_code(lang):
+        info["lang"] = lang
 
 
 def remember_gallery_name(url: str, name: str) -> None:
@@ -216,6 +223,14 @@ def gallery_badge(url: str) -> str:
     return _gallery_info.get(_name_key(url), {}).get("badge", "") if url else ""
 
 
+def gallery_language(url: str) -> str:
+    """Language code of a gallery ("EN", "JA"...; '' when unknown): from its tags, else from its line."""
+    if not url:
+        return ""
+    code = languages.from_tags(gallery_tags(url), site_name(url))
+    return code or _gallery_info.get(_name_key(url), {}).get("lang", "")
+
+
 def gallery_key(url: str) -> str:
     """Key that identifies a gallery (its id), used to spot duplicate links."""
     return _name_key(url) if url else ""
@@ -246,6 +261,8 @@ def short_problem(error_text: str) -> str:
         return "ExHentai access denied (cookies)"
     if "rate limit" in text:
         return "rate limit"
+    if "connection problem" in text or "server unreachable" in text or "not reachable" in text:
+        return "site not reachable (network)"
     return "gallery page not readable"
 
 
@@ -255,8 +272,9 @@ _COUNT_RE = re.compile(r"^(\d+|-)$")
 def parse_table_line(line: str) -> dict | None:
     """Columns of a list line, or None when it is a plain URL / comment / blank line.
 
-    Returns {"status", "site", "badge", "title", "problem", "images", "url"}; status is
-    "GOOD" / "BAD", images is an int (0 = unknown), title is '' for a ❌ line.
+    Returns {"status", "site", "lang", "badge", "title", "problem", "images", "url"}; status
+    is "GOOD" / "BAD", lang a code such as "EN" ('' when unknown), images is an int
+    (0 = unknown), title is '' for a ❌ line.
     """
     text = line.strip()
     if not text or text.startswith("#"):
@@ -268,6 +286,7 @@ def parse_table_line(line: str) -> dict | None:
     if head and head[0] in _ICON_STATUS:
         status = _ICON_STATUS[head[0]]
         site = head[1].upper() if len(head) > 1 and head[1].upper() in SITE_NAMES else ""
+        lang = head[2].upper() if len(head) > 2 and languages.is_code(head[2].upper()) else ""
         url = parts[-1].strip()
         if len(parts) >= 5 and _COUNT_RE.match(parts[2].strip()):
             # "✅ SITE | TAG | IMAGES | TITLE | LINK"
@@ -286,7 +305,7 @@ def parse_table_line(line: str) -> dict | None:
     # Older form: "GOOD | IMAGES | TITLE | LINK"
     elif parts[0].strip().upper() in _STATUS_VALUES:
         status = parts[0].strip().upper()
-        site, badge = "", ""
+        site, badge, lang = "", "", ""
         count = parts[1].strip()
         title = "|".join(parts[2:-1]).strip()  # a title may itself contain '|'
         url = parts[-1].strip()
@@ -302,7 +321,7 @@ def parse_table_line(line: str) -> dict | None:
         problem = rest[len(sep):].strip() if rest.startswith(sep) else ""
         title = ""
     return {
-        "status": status, "site": site or site_name(url), "badge": badge, "title": title,
+        "status": status, "site": site or site_name(url), "lang": lang, "badge": badge, "title": title,
         "problem": problem, "images": int(count) if count.isdigit() else 0, "url": url,
     }
 
@@ -326,7 +345,7 @@ def parse_url_line(line: str) -> tuple[str, str]:
         url = columns["url"]
         remember_gallery_info(
             url, title=columns["title"], status=columns["status"], images=columns["images"] or None,
-            problem=columns["problem"] or None, badge=columns["badge"],
+            problem=columns["problem"] or None, badge=columns["badge"], lang=columns["lang"] or None,
         )
         return url, columns["title"]
 
@@ -339,7 +358,7 @@ def parse_url_line(line: str) -> tuple[str, str]:
 
 
 def line_columns(url: str) -> dict:
-    """What a list shows for a gallery: status, site, favorite tag, title (or link), images."""
+    """What a list shows for a gallery: status, site, language, favorite tag, title (or link), images."""
     info = _gallery_info.get(_name_key(url), {}) if url else {}
     status = info.get("status") or ("GOOD" if info.get("title") else "")
     title = info.get("title", "")
@@ -348,12 +367,12 @@ def line_columns(url: str) -> dict:
         title = f"{url}{PROBLEM_SEP}{problem}" if problem and status == "BAD" else url
     return {
         "status": status, "icon": STATUS_ICONS.get(status, ""), "site": site_name(url),
-        "badge": gallery_badge(url), "title": title, "images": info.get("images", 0), "url": url,
+        "lang": gallery_language(url), "badge": gallery_badge(url), "title": title, "images": info.get("images", 0), "url": url,
     }
 
 
 def format_url_line(url: str, name: str = "") -> str:
-    """Build a list line "✅ SITE | TAG | IMAGES | TITLE | LINK" from what is known about the gallery.
+    """Build a list line "✅ SITE LANG | TAG | IMAGES | TITLE | LINK" from what is known about the gallery.
 
     A link the program knows nothing about yet stays a bare URL.
     """
@@ -368,7 +387,7 @@ def format_url_line(url: str, name: str = "") -> str:
     pad = max(0, 5 - len(images))
     images = " " * ((pad + 1) // 2) + images + " " * (pad // 2)  # centred (an odd space goes left)
     width = max(tag_utils.badge_width(), len(cols["badge"]))
-    return (f"{STATUS_ICONS[status]} {cols['site']:<8} |{cols['badge']:^{width + 2}}|{images}| "
+    return (f"{STATUS_ICONS[status]} {cols['site']:<8} {cols['lang']:<2} |{cols['badge']:^{width + 2}}|{images}| "
             f"{cols['title']} | {url}")
 
 

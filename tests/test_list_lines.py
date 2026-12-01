@@ -1,4 +1,4 @@
-"""List lines "✅ SITE | TAG | IMAGES | TITLE | LINK": writing them and reading them back."""
+"""List lines "✅ SITE LANG | TAG | IMAGES | TITLE | LINK": writing them and reading them back."""
 
 import pytest
 
@@ -23,7 +23,7 @@ def test_columns_site_tag_images_title_link():
     # the tag column is as wide as the longest favorite label ("GENDER CHANGE": 13) + 2
     d.remember_gallery_info(NH, title="[Spiral] Title | with bar", images=123, status="GOOD", tags=["tag:netorare"])
     line = d.format_url_line(NH)
-    assert line == f"✅ NHENTAI  |   NETORARE    | 123 | [Spiral] Title | with bar | {NH}"
+    assert line == f"✅ NHENTAI     |   NETORARE    | 123 | [Spiral] Title | with bar | {NH}"
     d._gallery_info.clear()
     assert d.parse_url_line(line) == (NH, "[Spiral] Title | with bar")
     columns = d.parse_table_line(line)
@@ -41,7 +41,7 @@ def test_favorite_with_the_highest_priority_wins():
 def test_line_without_favorite_keeps_an_empty_tag_column():
     d.remember_gallery_info(EH, title="Some title", images=10, status="GOOD", tags=["female:glasses"])
     line = d.format_url_line(EH)
-    assert line == f"✅ EHENTAI  |               |  10 | Some title | {EH}"
+    assert line == f"✅ EHENTAI  JA |               |  10 | Some title | {EH}"
     columns = d.parse_table_line(line)
     assert columns["badge"] == "" and columns["title"] == "Some title" and columns["images"] == 10
 
@@ -49,7 +49,7 @@ def test_line_without_favorite_keeps_an_empty_tag_column():
 def test_bad_line_shows_the_link_instead_of_the_title():
     d.remember_gallery_info(EX, status="BAD", problem="invalid link")
     line = d.format_url_line(EX)
-    assert line == f"❌ EXHENTAI |               |  -  | {EX} — invalid link | {EX}"
+    assert line == f"❌ EXHENTAI    |               |  -  | {EX} — invalid link | {EX}"
     columns = d.parse_table_line(line)
     assert columns["status"] == "BAD" and columns["title"] == "" and columns["problem"] == "invalid link"
     assert columns["url"] == EX
@@ -62,7 +62,7 @@ def test_older_lines_are_still_read_and_rewritten():
     old = f"✅ NHENTAI |  NETORARE  | Old | title | 24 | {NH}"
     columns = d.parse_table_line(old)
     assert (columns["badge"], columns["title"], columns["images"]) == ("NETORARE", "Old | title", 24)
-    assert d.normalize_line(old) == f"✅ NHENTAI  |   NETORARE    |  24 | Old | title | {NH}"
+    assert d.normalize_line(old) == f"✅ NHENTAI     |   NETORARE    |  24 | Old | title | {NH}"
     d._gallery_info.clear()
     assert d.parse_url_line(f"{NH}  # Old title") == (NH, "Old title")
     assert d.format_url_line(NH).endswith(f"|  -  | Old title | {NH}")
@@ -109,3 +109,43 @@ def test_sorted_by_site_then_size():
         urls["ex_small"], urls["eh_big"], urls["eh_bad"], urls["nh_small"], urls["nh_big"],
     ]
     assert d.sort_lines_by_size(ordered) is None
+
+
+def test_language_column_from_the_tags():
+    d.remember_gallery_info(NH, title="T", images=3, status="GOOD",
+                            tags=["tag:netorare", "language:translated", "language:english"])
+    line = d.format_url_line(NH)
+    assert line.startswith("✅ NHENTAI  EN |")
+    d._gallery_info.clear()
+    columns = d.parse_table_line(line)
+    assert columns["lang"] == "EN" and columns["badge"] == "NETORARE" and columns["title"] == "T"
+    # the code in the line is enough when the tags are not known (e.g. a line typed elsewhere)
+    d.parse_url_line(line)
+    assert d.gallery_language(NH) in ("EN",)
+
+
+def test_ehentai_without_language_tag_is_japanese_and_speechless_has_no_flag():
+    from src import languages
+    assert languages.from_tags(["female:glasses"], "EHENTAI") == "JA"
+    assert languages.from_tags(["female:glasses"], "NHENTAI") == ""
+    assert languages.from_tags(["language:speechless"], "EHENTAI") == ""
+    assert languages.from_tags(["language:chinese", "language:translated"], "HITOMI") == "ZH"
+    assert languages.from_tags([], "EHENTAI") == ""
+
+
+def test_every_language_has_its_flag():
+    from pathlib import Path
+    from src import languages
+    flags = Path(__file__).resolve().parent.parent / "assets" / "flags"
+    for code in languages.FLAGS:
+        assert (flags / languages.flag_file(code)).is_file(), code
+    assert languages.flag_file("EN") == "en.png" and languages.FLAGS["EN"] == "gb-eng"
+
+
+def test_ehentai_language_from_the_gallery_details():
+    from bs4 import BeautifulSoup
+    html = ('<div id="gdd"><table><tr><td class="gdt1">Language:</td><td class="gdt2">English &nbsp;'
+            '<span class="halp">TR</span></td></tr></table></div>'
+            '<div id="taglist"><table><tr><td><div id="td_female:glasses"></div></td></tr></table></div>')
+    found = tags.from_ehentai_soup(BeautifulSoup(html, "html.parser"))
+    assert "language:english" in found and "female:glasses" in found

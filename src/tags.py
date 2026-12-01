@@ -98,7 +98,23 @@ def from_ehentai_soup(soup) -> list[str]:
                 name = link.get_text(" ", strip=True)
                 if name:
                     found.append(normalize(f"{namespace}:{name}" if namespace else name))
+    language = _ehentai_language(soup)
+    if language and not any(split(tag)[0] == "language" and split(tag)[1] == language for tag in found):
+        found.append(f"language:{language}")
     return _unique(found)
+
+
+def _ehentai_language(soup) -> str:
+    """Language written in the gallery details ("Language: English TR" -> "english"; '' if none)."""
+    details = soup.find("div", {"id": "gdd"})
+    if details is None:
+        return ""
+    for row in details.find_all("tr"):
+        cells = row.find_all("td")
+        if len(cells) >= 2 and cells[0].get_text(strip=True).lower().startswith("language"):
+            words = cells[1].get_text(" ", strip=True).split()
+            return words[0].lower() if words else ""
+    return ""
 
 
 def from_nhentai_info(info: dict) -> list[str]:

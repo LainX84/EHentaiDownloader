@@ -43,6 +43,7 @@ from bs4 import BeautifulSoup
 from src import throttle
 from src.config import (
     CONNECTION_TIMEOUT,
+    NETWORK_RETRY_DELAYS,
     NHENTAI_API_INTERVAL,
     NHENTAI_API_INTERVAL_KEY,
     NHENTAI_BLOCK_DEFAULT_WAIT,
@@ -226,6 +227,17 @@ def fetch(session: requests.Session, url: str, referer: str | None = None,
         _wait_api_slot(NHENTAI_API_INTERVAL_KEY if api_key else NHENTAI_API_INTERVAL)
         try:
             response = session.get(url, timeout=CONNECTION_TIMEOUT, headers=headers)
+        except requests.ConnectionError as err:
+            if throttle.wait_if_offline(err):
+                continue
+            reason, _gone = throttle.describe_connection_error(err)
+            last_error = f"connection problem: {reason}"
+            logging.debug(f"Connection error on {url}: {err}")
+            if attempt < retries - 1:
+                delay = NETWORK_RETRY_DELAYS[min(attempt, len(NETWORK_RETRY_DELAYS) - 1)]
+                logging.warning(f"nhentai does not answer ({reason}). Retry {attempt + 2}/{retries} in {delay}s...")
+                throttle.sleep(delay)
+            continue
         except requests.RequestException as err:
             last_error = f"network error: {err}"
         else:

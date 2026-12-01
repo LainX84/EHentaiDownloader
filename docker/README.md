@@ -13,7 +13,7 @@ downloads, same files, same settings.
   and [GitHub Packages `ghcr.io/lainx84/ehentaidownloader`](https://github.com/LainX84/EHentaiDownloader/pkgs/container/ehentaidownloader)
   (same image on both)
 - **Architectures:** `linux/amd64` and `linux/arm64`
-- **Tags:** `latest` and the version (e.g. `2.2.1`); the image version is the same as the desktop program
+- **Tags:** `latest` and the version (e.g. `2.2.3`); the image version is the same as the desktop program
 
 > ⚠️ **No login.** The page is meant for the **home network only**: publish the port on the
 > LAN address of the server, never on the internet (no port forwarding, no public reverse proxy).
@@ -65,7 +65,7 @@ The folders given to `/data` and `/config` must be writable by the user of `user
 | In the container | What is inside |
 |---|---|
 | `/data` | `E-Hentai/`, `nhentai/` and `hitomi/` (completed albums, folders or `.cbz`; with *folders by favorite tag* also `E-Hentai/<tag>/…`), `temp/` (albums still downloading), `cookies.json` |
-| `/config` | `settings.json`, `URLs.txt` (batch list), `failed_downloads.txt` (retry queue), `stats.json` (statistics), `tags.json` (tags met in the galleries), `session.log` (+ rotated copies), optional `logos/` (your own site logos: `ehentai.png`, `exhentai.png`, `nhentai.png`, `hitomi.png`) |
+| `/config` | `settings.json`, `URLs.txt` (batch list), `failed_downloads.txt` (retry queue), `stats.json` (statistics), `tags.json` (tags met in the galleries), `session.log` (+ rotated copies), optional `logos/` (your own site logos: `ehentai.png`, `exhentai.png`, `nhentai.png`, `hitomi.png`) and `flags/` (your own language flags, e.g. `en.png`) |
 
 Albums are downloaded into `temp/` and moved to `E-Hentai/`, `nhentai/` or `hitomi/` only when complete,
 so the site folders never hold half albums. A stopped download is resumed from where it was,
@@ -93,10 +93,13 @@ batch it stops resuming by itself and says so in the log.
 Everything of the desktop window, from any browser of the house:
 
 - **Single Download**, **Batch Download** (`URLs.txt`), **Retry Failed** (`failed_downloads.txt`) and **Statistics** tabs.
-- **Clear lists, in columns**: `✅ | [site logo] | [ NETORARE ] | 123 | Gallery title` (favorite tag in
-  its own colour, number of pages); the link is hidden but kept.
-  Lines not started yet can be moved with ▲ ▼ or by dragging them, and removed with ✕, also
-  while the batch runs: each site downloads in the order of the list.
+- **Clear lists, in columns**: `✅ | [site logo][language flag] | [ NETORARE ] | 123 | Gallery title`
+  (favorite tag in its own colour, number of pages); the link is hidden but kept.
+- **One list per site**: the batch list shows *E-Hentai / ExHentai*, *nhentai* and *hitomi* one under
+  the other, each with its counters (downloading, waiting, done, failed), so you can follow the three
+  sites downloading at the same time; links go in the list of their site by themselves.
+  Lines not started yet can be moved with ▲ ▼ or by dragging them inside their list, and removed
+  with ✕, also while the batch runs: each site downloads in the order of its list.
 - **Statistics**: galleries, images, size, time and speed (average, peak, now) since the first
   start and for this session, per site (E-Hentai, ExHentai, nhentai, hitomi), and the most downloaded tags.
 - **Add links**: paste any text (a web page, a chat message…) in the box, press Ctrl+V on the

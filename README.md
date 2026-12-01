@@ -17,19 +17,19 @@
 
 ---
 
+## What's new in 2.2.3
+
+- 🗂️ **Batch Download split by site**: three lists one under the other — *E-Hentai / ExHentai*, *nhentai* and *hitomi* — each with its logo and counters (downloading, waiting, done, failed), so you can follow the three sites downloading at the same time. Pasted or dropped links go in the list of their site by themselves; ▲ ▼ ✖ work inside each list.
+- 🏳️ **Language flag** next to the site logo in every list (England for English, Japan, China, Korea…), read from the gallery tags.
+- 📶 **Steadier downloads**: a short network hiccup no longer fails a hitomi gallery at once (the program waits and asks again), systems without IPv6 connect over IPv4 only, clearer network errors in the log, and no more empty folders left in `temp/`.
+
+Desktop and Docker / web alike.
+
 ## What's new in 2.2.2
 
 - 🐳 **Docker / web: steady memory**: the image sets `MALLOC_ARENA_MAX=2`, so the container no longer grows until its memory limit during long batches (it was killed and restarted, and the batch looked stopped).
 - ↻ **Docker / web: interrupted batch resumed by itself**: if the container restarts while a batch is downloading (crash, host reboot, image update), the batch starts again by itself after 15 s, skipping the pages already on disk. A paused, stopped or cancelled batch is left as it is.
 - 🔌 Each gallery closes its connections as soon as it is over (desktop and Docker / web).
-
-## What's new in 2.2.1
-
-- 🏷️ **Merged favorite tags**: similar tags can count as one favorite, with one label, colour and folder (*gender bender + gender morph + gender change*, *netorare + netorase + netori*): *Merge into* / *Split* in **Settings → Favorite tags…**, or type `netorare, netorase, netori = NTR`.
-- 🥇 **Clear priority**: when a gallery has more than one favorite, the lowest number (★ 1) decides the label and the folder.
-- 📂 **Nested folders by priority** (optional): one folder level per favorite of the gallery, ★ 1 outermost: `E-Hentai/Gender Bender/Netorare/<title>` (at most 5 levels).
-
-Desktop and Docker / web alike.
 
 All changes, also of earlier versions: [CHANGELOG.md](CHANGELOG.md).
 
@@ -66,7 +66,8 @@ All changes, also of earlier versions: [CHANGELOG.md](CHANGELOG.md).
 - 📋 **Batch mode** from `URLs.txt` and 🔄 **retry queue** in `failed_downloads.txt`.
 - 🔍 **Link check before downloading**: malformed links (e.g. a token missing a character) are reported before starting; *Verify Links* also checks every gallery online and shows its title, size and the site it will be downloaded from (e-hentai.org, exhentai.org, nhentai.net or hitomi.la).
 - 🧹 **Duplicate cleanup**: links pointing to the same gallery are detected (by gallery id, even with a different domain or a broken token) and removed after confirmation, keeping the valid link.
-- 🏷️ **Clear lists**: after verification each line shows `✅/❌ [site logo] | FAVORITE TAG | title` (the link stays hidden), and every error and failure summary names the gallery, not just its link. Lines not started yet can be moved or removed while the batch runs.
+- 🏷️ **Clear lists**: after verification each line shows `✅/❌ [site logo][language flag] | FAVORITE TAG | title` (the link stays hidden), and every error and failure summary names the gallery, not just its link. Lines not started yet can be moved or removed while the batch runs.
+- 🗂️ **One list per site**: the Batch Download tab shows the *E-Hentai / ExHentai*, *nhentai* and *hitomi* queues one under the other, each with its own counters, so you can follow the three sites downloading at the same time. Links go in the list of their site by themselves.
 - 🗂️ **Log rotation**: `session.log` rotates automatically (`session.log.1` … `session.log.3`).
 
 ---
@@ -249,18 +250,21 @@ from any browser of the house. How to install and use it:
 In the batch editor (and `URLs.txt`) just paste **one link per line**. After **Verify Links**, or once a gallery has been downloaded, each line is rewritten as columns:
 
 ```text
-✅ EHENTAI  |               |  35 | [MeowWithMe] To Love Ru: Double Trouble | https://e-hentai.org/g/1908257/7261eadc3e/
-✅ NHENTAI  |   NETORARE    | 123 | [Spiral] Musume no Tomodachi… | https://nhentai.net/g/694850/
-✅ HITOMI   |               |  28 | Another title | https://hitomi.la/galleries/3105447.html
-❌ EXHENTAI |               |   - | https://exhentai.org/g/4077626/00cb5bea6/ — invalid link | https://exhentai.org/g/4077626/00cb5bea6/
+✅ EHENTAI  EN |               |  35 | [MeowWithMe] To Love Ru: Double Trouble | https://e-hentai.org/g/1908257/7261eadc3e/
+✅ NHENTAI  JA |   NETORARE    | 123 | [Spiral] Musume no Tomodachi… | https://nhentai.net/g/694850/
+✅ HITOMI   KO |               |  28 | Another title | https://hitomi.la/galleries/3105447.html
+❌ EXHENTAI    |               |   - | https://exhentai.org/g/4077626/00cb5bea6/ — invalid link | https://exhentai.org/g/4077626/00cb5bea6/
 ```
 
-In the window the same lines read `✅ [logo] | [ NETORARE ] | 123 | [Spiral] Musume no Tomodachi…`, aligned in columns: the site name becomes its logo, the favorite tag is a label in its own colour (blank when the gallery has none) and the link is hidden (it is still in the line).
+In the window the same lines read `✅ [logo][flag] | [ NETORARE ] | 123 | [Spiral] Musume no Tomodachi…`, aligned in columns: the site name becomes its logo, the language code its flag, the favorite tag is a label in its own colour (blank when the gallery has none) and the link is hidden (it is still in the line).
+
+The batch editor is split by site: *E-Hentai / ExHentai* (`EHENTAI` and `EXHENTAI` lines), *nhentai* and *hitomi*, one under the other. `URLs.txt` holds the three lists one after the other; when it is loaded every line goes in the list of its site.
 
 | Column | Meaning |
 | :--- | :--- |
 | `✅` / `❌` | Whether the gallery page could be read with this link |
 | Site | `EHENTAI`, `EXHENTAI`, `NHENTAI` or `HITOMI` (shown as a logo) |
+| Language | Two-letter code of the gallery language (`JA`, `EN`, `ZH`, `KO`…; blank when unknown), shown as a flag: England for English, Brazil for Portuguese. It comes from the gallery tags; an E-Hentai / ExHentai gallery without a language tag is Japanese |
 | Tag | The [favorite tag](#1-gui-recommended) of the gallery with the highest priority (blank if none); the column is as wide as the longest favorite label |
 | `123` | Number of images (pages) of the gallery (`-` when unknown) |
 | Title | Gallery title; for `❌` lines the link followed by a short reason |
@@ -269,6 +273,8 @@ In the window the same lines read `✅ [logo] | [ NETORARE ] | 123 | [Spiral] Mu
 The same format is used in the *Retry Failed* list and in `failed_downloads.txt`. Lines starting with `#` are ignored; bare links and the older `GOOD | 35 | title | link` and `URL  # title` forms are still accepted (table lines are rewritten in the current form).
 
 The site logos are original badges in `assets/sites/`. To use other images, put `ehentai.png`, `exhentai.png`, `nhentai.png` and `hitomi.png` (4:1, e.g. 160×40) in a `logos/` folder next to `URLs.txt` (Docker: `/config/logos/`).
+
+The language flags in `assets/flags/` (`<code>.png`, 4:3, e.g. `en.png`) are made by `tools/make_flags.py` from [flag-icons](https://github.com/lipis/flag-icons) by Panayiotis Lipiridis (MIT License). To use another flag for a language, put your own `<code>.png` in a `flags/` folder next to `URLs.txt` (Docker: `/config/flags/`).
 
 A gallery link always ends with a **10-character token** (`/g/<number>/<token>/`). If a character is lost while copying, the site answers *"Key missing, or incorrect key provided"*: the program now detects this before downloading.
 
@@ -315,8 +321,8 @@ The archive for your system is written to `release/` (PyInstaller can only build
 **Publishing a release** (maintainers): set `APP_VERSION` in `src/config.py`, add a section to `CHANGELOG.md`, commit, then push a tag with the same version:
 
 ```bash
-git tag v2.2.2
-git push origin v2.2.2
+git tag v2.2.3
+git push origin v2.2.3
 ```
 
 The GitHub workflow `.github/workflows/release.yml` builds Windows, macOS (Apple Silicon and Intel) and Linux on GitHub's servers and attaches the four archives to a new release with generated notes. *Actions → Build release → Run workflow* makes a test build without publishing (the archives can be downloaded from the run page).
@@ -419,9 +425,10 @@ EHentaiDownloader/
 ├── tests/                   # pytest tests (run: python -m pytest)
 ├── tools/build.py           # Builds the ready-to-use app with PyInstaller
 ├── tools/make_icons.py      # Makes logo / icons (assets/) from assets/logo_source.jpg
+├── tools/make_flags.py      # Makes the language flags (assets/flags/) from the flag-icons set
 ├── requirements.txt
 ├── CHANGELOG.md             # What changed in every version
-├── assets/                  # Logo and app icons ("EHD" letters at 16–32 px), sites/ (site logos), screenshots/ (README)
+├── assets/                  # Logo and app icons ("EHD" letters at 16–32 px), sites/ (site logos), flags/ (language flags), screenshots/ (README)
 └── src/
     ├── cli/
     │   ├── downloader.py    # CLI: single gallery + download logic shared with the GUI
@@ -435,6 +442,7 @@ EHentaiDownloader/
     ├── hitomi.py            # hitomi: link check, gallery data, gg.js, image addresses
     ├── throttle.py          # Speed levels (request pacing) and temporary IP-ban / rate-limit pause
     ├── tags.py              # Gallery tags (E-Hentai page / nhentai / hitomi data), favorite tags, tag folders
+    ├── languages.py         # Gallery language from the tags, language codes and their flags
     ├── stats.py             # Download statistics (stats.json), speeds
     ├── paths.py             # Data folder and bundled files (source code or packaged app)
     ├── ui_theme.py          # Light / dark / automatic theme, platform fonts
@@ -445,7 +453,8 @@ EHentaiDownloader/
     │   ├── app.py           # Main window (EHentaiGUI), assembled from the modules below
     │   ├── layout.py        # Styles, menu bar, theme, tabs, progress bars, log
     │   ├── url_list.py      # Batch list editor, retry list, duplicates, estimates
-    │   ├── queue_view.py    # Look of the list lines (logos, tag labels), ▲ ▼ ✖ queue order
+    │   ├── split_editor.py  # Batch list split by site (three panes used as one list)
+    │   ├── queue_view.py    # Look of the list lines (logos, flags, tag labels), ▲ ▼ ✖ queue order
     │   ├── stats_tab.py     # Statistics tab and speed in the status bar
     │   ├── link_intake.py   # Paste many links, drag and drop, clipboard watcher
     │   ├── workers.py       # Background download / link-check threads
@@ -468,7 +477,7 @@ EHentaiDownloader/
     └── managers/            # Rich terminal display used by the CLI
 ```
 
-Files created at runtime (and ignored by git): `Downloads/`, `temp/`, `URLs.txt`, `failed_downloads.txt`, `session.log*`, `cookies.json`, `settings.json`, `stats.json`, `tags.json`, `logos/`.
+Files created at runtime (and ignored by git): `Downloads/`, `temp/`, `URLs.txt`, `failed_downloads.txt`, `session.log*`, `cookies.json`, `settings.json`, `stats.json`, `tags.json`, `logos/`, `flags/`.
 
 ---
 

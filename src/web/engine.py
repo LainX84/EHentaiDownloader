@@ -85,22 +85,29 @@ def log_tag(event: str, details: str) -> str:
 
 
 def line_view(text: str) -> dict:
-    """What the page shows of a list line, in columns: status, site, favorite tag, images, title.
+    """What the page shows of a list line, in columns: status, site, language, favorite tag, images, title.
 
-    {"status": "GOOD"/"BAD"/"", "site": "EHENTAI"/..., "badge": str, "color": "#RRGGBB"/"",
-    "ink": text colour on it, "images": int, "title": str}. The link stays hidden. A line the
-    program knows nothing about yet (a bare link) has status "" and its text as title.
+    {"status": "GOOD"/"BAD"/"", "site": "EHENTAI"/..., "lang": "EN"/"", "lang_name": "English"/"",
+    "flag": "/flag/EN"/"", "badge": str, "color": "#RRGGBB"/"", "ink": text colour on
+    it, "images": int, "title": str}. The link stays hidden. A line the program knows nothing
+    about yet (a bare link) has status "" and its text as title.
     """
+    from src import languages  # pylint: disable=import-outside-toplevel
     from src.cli.downloader import parse_table_line, site_name  # pylint: disable=import-outside-toplevel
     columns = parse_table_line(text)
     if columns is None:
         stripped = text.strip()
         is_link = bool(stripped) and not stripped.startswith("#")
         return {"status": "", "site": site_name(stripped) if is_link and "://" in stripped else "",
+                "lang": "", "lang_name": "", "flag": "",
                 "badge": "", "color": "", "ink": "", "images": 0, "title": stripped}
     title = columns["title"] or (f"{columns['url']} — {columns['problem']}" if columns["problem"] else columns["url"])
     color = tag_utils.badge_color(columns["badge"]) if columns["badge"] else ""
-    return {"status": columns["status"], "site": columns["site"], "badge": columns["badge"], "color": color,
+    lang = columns.get("lang", "")
+    flag = languages.flag_file(lang)
+    return {"status": columns["status"], "site": columns["site"], "lang": lang,
+            "lang_name": languages.name_of(lang), "flag": f"/flag/{lang}" if flag else "",
+            "badge": columns["badge"], "color": color,
             "ink": tag_utils.text_color(color) if color else "", "images": columns["images"], "title": title}
 
 
@@ -215,6 +222,10 @@ class Engine:
         if not has_account_cookies():
             self.log("WARNING", "No ExHentai account cookies in cookies.json: ExHentai links and galleries "
                      "removed from E-Hentai can't be downloaded. Add them from the Account window.")
+        from src.file_utils import prune_empty_folders  # pylint: disable=import-outside-toplevel
+        pruned = prune_empty_folders(config.TEMP_FOLDER)  # before any download (and the auto-resume)
+        if pruned:
+            self.log("Cleanup", f"Removed {pruned} empty folder(s) left in temp/.")
         if self.settings.get("check_updates", True):
             threading.Thread(target=self._startup_update_check, daemon=True).start()
         self._schedule_auto_resume()

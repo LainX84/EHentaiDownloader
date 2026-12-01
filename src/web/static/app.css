@@ -172,7 +172,19 @@ main { flex: 1; display: flex; flex-direction: column; padding: 10px 16px 0; gap
 .line .site-logo { width: 4em; height: 1em; display: block; object-fit: contain; }  /* 40×10 at 10 px, follows the text size */
 /* columns: status | site | favorite tag | images | title (same width on every line) */
 :root { --tag-col: 6ch; }
-.line .c-site { width: 4.4em; flex: none; display: flex; justify-content: center; }
+.line .c-site { width: 6.4em; flex: none; display: flex; justify-content: center; align-items: center; gap: .3em; }
+.line .flag { width: 1.33em; height: 1em; display: block; flex: none; }
+.line .flag.none { visibility: hidden; }
+/* Batch list: one list per site, one under the other (each is the queue of that site) */
+.site-lists { display: flex; flex-direction: column; gap: 8px; outline: none; }
+.site-list { border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.site-list > .site-head { display: flex; align-items: center; gap: 10px; padding: 3px 8px; background: var(--bg);
+  border-bottom: 1px solid var(--border); font-family: inherit; }
+.site-list > .site-head img { height: 16px; width: 64px; object-fit: contain; }
+.site-list > .site-head b { font-family: system-ui, sans-serif; }
+.site-list > .site-head .count { color: var(--text-sec); font-size: .85em; font-family: system-ui, sans-serif; }
+.site-list > .list { border: 0; border-radius: 0; height: 170px; }
+.site-list.empty-site > .list { height: auto; }
 .line .c-site .site-name { font-size: .75em; color: var(--muted); }
 .line .c-tag { width: var(--tag-col); flex: none; display: flex; justify-content: center; }
 .line .c-tag .badge { width: 100%; min-width: 0; }

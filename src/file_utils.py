@@ -53,6 +53,35 @@ def clear_folder(folder: str | Path) -> tuple[int, list[str]]:
     return removed, errors
 
 
+def remove_empty_folder(folder: str | Path, inside: str | Path) -> bool:
+    """Delete folder if it is empty and sits directly inside `inside` (e.g. temp/<album>).
+
+    Anything else (a folder with files, Downloads/<site>/<album>, a missing folder) is left
+    alone. Returns True when the folder was deleted.
+    """
+    try:
+        path, base = Path(folder), Path(inside)
+        if not path.is_dir() or path.resolve().parent != base.resolve() or any(path.iterdir()):
+            return False
+        path.rmdir()
+        return True
+    except OSError:
+        return False
+
+
+def prune_empty_folders(base: str | Path) -> int:
+    """Delete the empty folders directly inside base (left by older versions); returns how many.
+
+    Only for the start of the program: while downloads run, a just-started album may still
+    have an empty folder in temp/.
+    """
+    folder = Path(base)
+    if not folder.is_dir():
+        return 0
+    return sum(remove_empty_folder(child, folder) for child in list(folder.iterdir())
+               if child.is_dir() and not child.is_symlink())
+
+
 def rotate_session_log(force: bool = False) -> None:
     """Rotate session.log -> session.log.1 -> ... when too big (or always if force=True)."""
     log_path = Path(SESSION_LOG)

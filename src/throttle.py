@@ -37,6 +37,11 @@ Two things live here:
   back, checked every NETWORK_CHECK_INTERVAL seconds; the request is then sent again
   instead of being counted as failed. The gallery in progress is checked once more when
   it ends (see AlbumDownloader.download_album).
+
+* IPv6 without a route (e.g. a Docker container on a bridge network without IPv6): the sites
+  are then reached over IPv4 only. Otherwise every connection would first try the IPv6
+  address and, when the IPv4 one does not answer either, the error shown would be the
+  misleading "Network is unreachable" of IPv6 instead of the real one.
 """
 
 from __future__ import annotations
@@ -126,6 +131,8 @@ def _site(site: str) -> str:
 def wait_turn(site: str = SITE_EH) -> None:
     """Block until this thread may send the next page request to site (pacing per site)."""
     site = _site(site)
+    if not _ipv6_checked:
+        configure_ip_family()
     wait_while_paused()
     with _lock:
         interval = SPEED_LEVELS[_speed][1]
@@ -208,6 +215,71 @@ def wait_while_paused() -> None:
 
 # ---------------------------------------------------------------- internet connection
 
+# Any global IPv6 address works: a UDP "connect" sends nothing, it only asks the system for a route
+_IPV6_ROUTE_PROBE = ("2001:4860:4860::8888", 53)
+_ipv6_checked = False
+
+
+def ipv6_route_available() -> bool:
+    """True when the system has a route to the IPv6 internet (no packet is sent)."""
+    if not socket.has_ipv6:
+        return False
+    try:
+        with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as probe:
+            probe.connect(_IPV6_ROUTE_PROBE)
+        return True
+    except OSError:
+        return False
+
+
+def configure_ip_family() -> bool:
+    """Let requests use IPv6 only when there is an IPv6 route; returns True when it may.
+
+    Checked before the first request and again after connection errors (the network of a
+    laptop can change). Without the route, urllib3 asks DNS for IPv4 addresses only.
+    """
+    global _ipv6_checked  # pylint: disable=global-statement
+    try:
+        import urllib3.util.connection as urllib3_connection  # pylint: disable=import-outside-toplevel
+    except ImportError:
+        return True
+    original = getattr(urllib3_connection, "_ehd_has_ipv6", None)
+    if original is None:  # what urllib3 found at import (IPv6 support of the system)
+        original = urllib3_connection._ehd_has_ipv6 = bool(urllib3_connection.HAS_IPV6)  # pylint: disable=protected-access
+    use_ipv6 = bool(original) and ipv6_route_available()
+    if use_ipv6 != urllib3_connection.HAS_IPV6 or not _ipv6_checked:
+        if use_ipv6 != urllib3_connection.HAS_IPV6:
+            logging.info("Network: %s", "IPv6 route found, using IPv6 and IPv4." if use_ipv6
+                         else "no IPv6 route, connecting over IPv4 only.")
+        urllib3_connection.HAS_IPV6 = use_ipv6
+    _ipv6_checked = True
+    return use_ipv6
+
+
+_DNS_HINTS = ("nameresolution", "name or service not known", "getaddrinfo failed",
+              "nodename nor servname", "temporary failure in name resolution", "no address associated")
+
+
+def describe_connection_error(error: BaseException) -> tuple[str, bool]:
+    """Short reason for a connection error and whether the host itself looks gone.
+
+    (reason, gone): gone is True for "name not found" (DNS) and "connection refused", where
+    another domain / mirror is worth trying at once; False for timeouts and unreachable
+    networks, which are usually short hiccups worth waiting for.
+    """
+    text = f"{type(error).__name__} {error}".lower()
+    if any(hint in text for hint in _DNS_HINTS):
+        return "domain name not found (DNS)", True
+    if "refused" in text:
+        return "connection refused", True
+    if "timed out" in text or "timeout" in text:
+        return "connection timed out", False
+    if "unreachable" in text or "no route to host" in text:
+        return "network unreachable", False
+    if "reset" in text or "aborted" in text:
+        return "connection reset", False
+    return "connection failed", False
+
 def internet_available(timeout: float = 3.0) -> bool:
     """True when at least one well-known host answers (a single site being down is not 'offline')."""
     for host, port in _PROBE_HOSTS:
@@ -255,6 +327,7 @@ def wait_if_offline(error: Exception | None = None) -> bool:
     counting it as a failed attempt), False when the connection works (a real error).
     """
     global _outages  # pylint: disable=global-statement
+    configure_ip_family()
     if _online.is_set():
         if internet_available():
             return False

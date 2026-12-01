@@ -560,39 +560,16 @@ class LayoutMixin:  # pylint: disable=too-few-public-methods,no-member
                       row=0, column=0, columnspan=2,
                       padx=PAD, pady=(PAD, 4), sticky="w")
         ttk.Label(card,
-                  text="One URL per line, saved automatically. Paste or drag any text with links: "
-                       "only gallery links are kept.\nYou can keep adding links while the batch runs; "
-                       "▲ ▼ ✖ move or remove the line with the cursor (if it has not started yet).",
+                  text="Paste or drag any text with links: each gallery link goes in the list of its site "
+                       "(saved automatically).\nThe three sites download at the same time; ▲ ▼ ✖ move or remove "
+                       "the line with the cursor, if it has not started yet.",
                   justify="left",
                   style="Sub.TLabel").grid(
                       row=1, column=0, columnspan=2,
                       padx=PAD, pady=(0, 6), sticky="w")
 
-        # Editor
-        editor_frame = tk.Frame(card, bg=style.BORDER, bd=1)
-        editor_frame.grid(row=2, column=0, columnspan=2,
-                          padx=PAD, pady=4, sticky="nsew")
-        editor_frame.rowconfigure(0, weight=1)
-        editor_frame.columnconfigure(0, weight=1)
-
-        self._batch_editor = Text(
-            editor_frame,
-            font=FONT_MONO, bg=style.PANEL, fg=style.TEXT,
-            insertbackground=style.TEXT, selectbackground=style.SELECT_BG,
-            relief="flat", bd=0, height=6,
-            wrap="none", undo=True,
-        )
-        self._batch_editor.grid(row=0, column=0, sticky="nsew")
-        # Ctrl+V keeps only the gallery links of the copied text (a page, a message...)
-        self._batch_editor.bind("<<Paste>>", self._on_batch_paste)
-
-        vsb = ttk.Scrollbar(editor_frame, orient="vertical",
-                             command=self._batch_editor.yview)
-        vsb.grid(row=0, column=1, sticky="ns")
-        self._batch_editor.configure(yscrollcommand=vsb.set)
-        self._build_queue_buttons(editor_frame)
-        self._setup_line_tags(self._batch_editor)
-
+        # One list per site, one under the other: each is the queue of that site's lane
+        self._build_site_panes(card)
         self._load_urls_txt()
         self._batch_editor.tag_configure(
             "queued_batch_line",
@@ -652,6 +629,80 @@ class LayoutMixin:  # pylint: disable=too-few-public-methods,no-member
         for child in btn_row.winfo_children():
             if isinstance(child, ttk.Button) and child is not self._batch_btn:
                 child.configure(width=0)
+
+    SITE_PANES = (
+        (throttle.SITE_EH, "E-Hentai / ExHentai", "EHENTAI"),
+        (throttle.SITE_NH, "nhentai", "NHENTAI"),
+        (throttle.SITE_HI, "hitomi", "HITOMI"),
+    )
+
+    def _build_site_panes(self, card) -> None:
+        """The batch list: one pane per site (header with logo, counts and ▲ ▼ ✖, then its lines).
+
+        The panes are the queues of the three lanes, one under the other with the same height;
+        together they are self._batch_editor (see src.gui.split_editor), saved as one URLs.txt.
+        """
+        from src.gui.split_editor import SplitEditor  # pylint: disable=import-outside-toplevel
+        holder = tk.Frame(card, bg=style.PANEL)
+        holder.grid(row=2, column=0, columnspan=2, padx=PAD, pady=4, sticky="nsew")
+        holder.columnconfigure(0, weight=1)
+        self._site_panes: dict[str, tk.Text] = {}
+        self._pane_count_vars: dict[str, StringVar] = {}
+        self._queue_buttons = []
+        self._pane_logos = []
+        self._pane_rows: dict[str, tuple] = {}
+        for row, (lane, title, site) in enumerate(self.SITE_PANES):
+            holder.rowconfigure(row, weight=1, uniform="site_panes")
+            frame = tk.Frame(holder, bg=style.BORDER, bd=1)
+            frame.grid(row=row, column=0, sticky="nsew", pady=(0 if row == 0 else 6, 0))
+            frame.columnconfigure(0, weight=1)
+            frame.rowconfigure(1, weight=1)
+            head = tk.Frame(frame, bg=style.BG)
+            head.grid(row=0, column=0, columnspan=2, sticky="ew")
+            logo = self._header_logo_image(site)
+            self._pane_logos.append(logo)
+            tk.Label(head, text=f"  {title}", image=logo, compound="left", bg=style.BG, fg=style.TEXT,
+                     font=FONT_BTN).pack(side="left", padx=(6, 0), pady=1)
+            count_var = StringVar(value="")
+            tk.Label(head, textvariable=count_var, bg=style.BG, fg=style.TEXT_SEC,
+                     font=FONT_SMALL).pack(side="left", padx=(10, 0))
+            self._pane_count_vars[lane] = count_var
+            editor = Text(
+                frame,
+                font=FONT_MONO, bg=style.PANEL, fg=style.TEXT,
+                insertbackground=style.TEXT, selectbackground=style.SELECT_BG,
+                relief="flat", bd=0, height=2,
+                wrap="none", undo=True,
+            )
+            editor.grid(row=1, column=0, sticky="nsew")
+            vsb = ttk.Scrollbar(frame, orient="vertical", command=editor.yview)
+            vsb.grid(row=1, column=1, sticky="ns")
+            editor.configure(yscrollcommand=vsb.set)
+            self._site_panes[lane] = editor
+            self._pane_rows[lane] = (holder, row)
+            self._build_queue_buttons(head, lane)
+        self._batch_editor = SplitEditor(self._site_panes)
+        # Ctrl+V keeps only the gallery links of the copied text (a page, a message...)
+        self._batch_editor.bind("<<Paste>>", self._on_batch_paste)
+        self._batch_editor.bind("<FocusOut>", lambda _e: self.after_idle(self._route_misplaced_lines), add="+")
+        self._batch_editor.bind("<Alt-Up>", lambda _e: self._move_batch_line(-1))
+        self._batch_editor.bind("<Alt-Down>", lambda _e: self._move_batch_line(1))
+        self._batch_editor.bind("<Control-Delete>", lambda _e: self._remove_batch_line())
+        self._setup_line_tags(self._batch_editor)
+
+    def _header_logo_image(self, site: str):
+        """Site logo for a pane header (a bit larger than in the lines); None if missing."""
+        from src.gui.queue_view import logo_path  # pylint: disable=import-outside-toplevel
+        path = logo_path(site)
+        if path is None:
+            return None
+        try:
+            from PIL import Image, ImageTk  # pylint: disable=import-outside-toplevel
+            with Image.open(path) as src:
+                image = src.convert("RGBA").resize((64, 16), Image.LANCZOS)
+            return ImageTk.PhotoImage(image, master=self)
+        except Exception:  # pylint: disable=broad-except
+            return None
 
     def _build_retry_tab(self) -> None:
         """Build the 'Retry Failed' tab: read-only list from failed_downloads.txt."""

@@ -253,6 +253,18 @@ def create_app(data_dir: Path, config_dir: Path) -> FastAPI:
                 return FileResponse(candidate, headers={"Cache-Control": "max-age=3600"})
         raise HTTPException(status_code=404, detail="No logo.")
 
+    @app.get("/flag/{code}")
+    def language_flag(code: str) -> FileResponse:
+        """Flag of a language code: <config>/flags/<code>.png of the user if present, else the bundled one."""
+        from src import languages  # pylint: disable=import-outside-toplevel
+        name = languages.flag_file(code.upper())
+        if not name:
+            raise HTTPException(status_code=404, detail="Unknown language.")
+        for candidate in (config_dir / "flags" / name, paths.resource(f"assets/flags/{name}")):
+            if candidate.is_file():
+                return FileResponse(candidate, headers={"Cache-Control": "max-age=3600"})
+        raise HTTPException(status_code=404, detail="No flag.")
+
     # log
     @app.post("/api/log/clear")
     def log_clear() -> dict:

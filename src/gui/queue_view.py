@@ -1,16 +1,16 @@
 """How the batch / retry lists look, and changing the order of the download queue.
 
-A list line is stored as text ("✅ NHENTAI  |  NETORARE  | 123 | Title | link", see
+A list line is stored as text ("✅ NHENTAI  EN |  NETORARE  | 123 | Title | link", see
 src.cli.downloader); in the window it is shown as
 
-    ✅ [nhentai logo] |  NETORARE  | Title
+    ✅ [nhentai logo][flag] |  NETORARE  | Title
 
-the site name is replaced by its logo, the favorite tag stands out, and the image count and
-the link are hidden (Tk "elide"): they are still in the line, so saving, Retry and the log
-keep working with the real link.
+the site name is replaced by its logo, the language code by its flag, the favorite tag stands
+out, and the image count and the link are hidden (Tk "elide"): they are still in the line, so
+saving, Retry and the log keep working with the real link.
 
-Lines not downloading yet can be moved (▲ ▼, Alt+Up / Alt+Down) or removed (✖, Ctrl+Delete):
-the batch downloads the queued galleries of each site in the order of the list.
+Lines not downloading yet can be moved (▲ ▼, Alt+Up / Alt+Down) or removed (✖, Ctrl+Delete)
+inside the list of their site: each site downloads its queued galleries in the order of its list.
 """
 
 # pylint: disable=protected-access
@@ -28,6 +28,19 @@ LINE_TAGS_SUFFIX = "_batch_line"         # state colours of a whole line
 DECO_TAGS = ("deco_hidden", "deco_badge", "deco_ok", "deco_ko")
 LOGO_FILES = {"EHENTAI": "ehentai.png", "EXHENTAI": "exhentai.png", "NHENTAI": "nhentai.png", "HITOMI": "hitomi.png"}
 LOGO_RATIO = 4  # width = 4 × height (40×10 at the smallest size)
+FLAG_RATIO = 4 / 3  # flags are 4:3
+
+
+def flag_path(code: str) -> Path | None:
+    """Flag of a language code: the user's own file in <data folder>/flags/ first, then the bundled one."""
+    from src import languages  # pylint: disable=import-outside-toplevel
+    name = languages.flag_file(code)
+    if not name:
+        return None
+    for candidate in (paths.app_dir() / "flags" / name, paths.resource(f"assets/flags/{name}")):
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def logo_path(site: str) -> Path | None:
@@ -73,6 +86,32 @@ class QueueViewMixin:  # pylint: disable=too-few-public-methods,no-member
             except Exception:  # pylint: disable=broad-except
                 image = None
         cache[site] = image
+        return image
+
+    def _flag_image(self, code: str):
+        """PhotoImage of the flag of a language, sized on the text.
+
+        An unknown language ('' or no flag file) gives a transparent image of the same size, so
+        the columns stay aligned. None when Pillow can't make images.
+        """
+        cache = self.__dict__.setdefault("_flag_cache", {})
+        if code in cache:
+            return cache[code]
+        image = None
+        height = self._logo_height()
+        width = max(4, round(height * FLAG_RATIO))
+        try:
+            from PIL import Image, ImageTk  # pylint: disable=import-outside-toplevel
+            path = flag_path(code) if code else None
+            if path is not None:
+                with Image.open(path) as src:
+                    picture = src.convert("RGBA").resize((width, height), Image.LANCZOS)
+            else:
+                picture = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+            image = ImageTk.PhotoImage(picture, master=self)
+        except Exception:  # pylint: disable=broad-except
+            image = None
+        cache[code] = image
         return image
 
     def _badge_image(self, label: str, color: str, chars: int):
@@ -125,7 +164,7 @@ class QueueViewMixin:  # pylint: disable=too-few-public-methods,no-member
         widget.tag_raise("deco_badge")
 
     def _decorate_line(self, widget: tk.Text, line_no: int) -> None:
-        """Show one line as columns: ✅ | logo | favorite tag | images | title (the link hidden).
+        """Show one line as columns: ✅ | logo | flag | favorite tag | images | title (the link hidden).
 
         The widget must be editable. Images are inserted from right to left, so the positions
         computed on the plain text stay valid.
@@ -159,13 +198,17 @@ class QueueViewMixin:  # pylint: disable=too-few-public-methods,no-member
             widget.image_create(f"{line_no}.{tag_from}", image=image, align="center")
         elif badge:  # not a favorite any more (or no Pillow): plain coloured text
             widget.tag_add("deco_badge", f"{line_no}.{tag_from}", f"{line_no}.{tag_to}")
-        # Site name -> logo (the name stays in the text, hidden, and is saved with the line)
+        # Site name -> logo and language code -> flag (both stay in the text, hidden, and are
+        # saved with the line). The flag goes in first: it is on the right of the logo.
         site = columns["site"]
         site_at = text.find(site, 0, bars[0]) if site else -1
         logo = self._site_logo(site) if site_at >= 0 else None
         if logo is not None:
             hide_to = max(site_at + len(site), bars[0] - 1)
             widget.tag_add("deco_hidden", f"{line_no}.{site_at}", f"{line_no}.{hide_to}")
+            flag = self._flag_image(columns.get("lang", ""))
+            if flag is not None:
+                widget.image_create(f"{line_no}.{hide_to}", image=flag, align="center", padx=2)
             widget.image_create(f"{line_no}.{site_at}", image=logo, align="center", padx=1)
 
     def _decorate_all(self, widget: tk.Text) -> None:
@@ -186,6 +229,14 @@ class QueueViewMixin:  # pylint: disable=too-few-public-methods,no-member
     def _current_line(self) -> int:
         """Line of the batch list with the cursor."""
         return int(self._batch_editor.index("insert").split(".")[0])
+
+    def _same_pane(self, line_a: int, line_b: int) -> bool:
+        """Both lines are in the list of the same site (a line moves only inside its site's queue)."""
+        locate = getattr(self._batch_editor, "locate", None)
+        if locate is None:
+            return True
+        where_a, where_b = locate(line_a), locate(line_b)
+        return bool(where_a and where_b and where_a[0] == where_b[0])
 
     def _line_count(self) -> int:
         return int(self._batch_editor.index("end-1c").split(".")[0])
@@ -219,7 +270,7 @@ class QueueViewMixin:  # pylint: disable=too-few-public-methods,no-member
             return "break"
         line_no = self._current_line()
         target = line_no + delta
-        if target < 1 or target > self._line_count():
+        if target < 1 or target > self._line_count() or not self._same_pane(line_no, target):
             return "break"
         if not self._batch_editor.get(f"{line_no}.0", f"{line_no}.end").strip():
             return "break"
@@ -230,7 +281,7 @@ class QueueViewMixin:  # pylint: disable=too-few-public-methods,no-member
             return "break"
         self._flush_pending_removals()
         line_no, target = self._current_line(), self._current_line() + delta
-        if target < 1 or target > self._line_count():
+        if target < 1 or target > self._line_count() or not self._same_pane(line_no, target):
             return "break"
         a_text = self._batch_editor.get(f"{line_no}.0", f"{line_no}.end")
         b_text = self._batch_editor.get(f"{target}.0", f"{target}.end")
@@ -305,25 +356,64 @@ class QueueViewMixin:  # pylint: disable=too-few-public-methods,no-member
             self._q.put(("LOG", _ts(), "Removed",
                          f"{task['name'] or task['url']}: removed from the queue, not downloaded."))
 
-    def _build_queue_buttons(self, parent) -> None:
-        """▲ ▼ ✖ column at the right of the batch list."""
-        column = tk.Frame(parent, bg=style.PANEL)
-        column.grid(row=0, column=2, sticky="ns", padx=(4, 0))
-        self._queue_buttons = []
-        for text, tip, command in (
+    def _build_queue_buttons(self, parent, lane: str) -> None:
+        """▲ ▼ ✖ at the right of the header of a site's list: they act on its line with the cursor."""
+        for text, tip, command in reversed((
             ("▲", "Move up (Alt+Up)", lambda: self._move_batch_line(-1)),
             ("▼", "Move down (Alt+Down)", lambda: self._move_batch_line(1)),
             ("✖", "Remove from the list (Ctrl+Delete)", self._remove_batch_line),
-        ):
-            button = tk.Button(column, text=text, command=command, bg=style.PANEL, fg=style.ACCENT,
+        )):
+            def run(command=command) -> None:
+                self._batch_editor.focused = lane  # the line with the cursor in this pane
+                command()
+            button = tk.Button(parent, text=text, command=run, bg=style.BG, fg=style.ACCENT,
                                activebackground=style.TAB_HOVER, activeforeground=style.ACCENT,
-                               font=style.FONT_UI, relief="flat", bd=0, cursor="hand2", width=2)
-            button.pack(side="top", pady=(0, 2))
+                               font=style.FONT_SMALL, relief="flat", bd=0, cursor="hand2", width=2,
+                               pady=0, highlightthickness=0)
+            button.pack(side="right", padx=(0, 2))
             _Tooltip(button, tip)
             self._queue_buttons.append(button)
-        self._batch_editor.bind("<Alt-Up>", lambda _e: self._move_batch_line(-1))
-        self._batch_editor.bind("<Alt-Down>", lambda _e: self._move_batch_line(1))
-        self._batch_editor.bind("<Control-Delete>", lambda _e: self._remove_batch_line())
+
+    def _refresh_pane_counts(self) -> None:
+        """Header of each site's list: how many links it holds, waiting / downloading / done."""
+        from src.cli.downloader import parse_url_line  # pylint: disable=import-outside-toplevel
+        editor = self._batch_editor
+        if not hasattr(editor, "panes"):
+            return
+        for lane, pane in editor.panes.items():
+            links = waiting = active = done = failed = 0
+            for local in range(1, editor.pane_lines(lane) + 1):
+                url, _ = parse_url_line(pane.get(f"{local}.0", f"{local}.end"))
+                if not url:
+                    continue
+                links += 1
+                tags = pane.tag_names(f"{local}.0")
+                if "active_batch_line" in tags:
+                    active += 1
+                elif "done_batch_line" in tags and any(t.startswith("task_") for t in tags):
+                    done += 1
+                elif "fail_batch_line" in tags and any(t.startswith("task_") for t in tags):
+                    failed += 1
+                elif "queued_batch_line" in tags:
+                    waiting += 1
+            parts = [f"{links} link{'s' if links != 1 else ''}"] if links else ["empty"]
+            if active:
+                parts.append("⬇ downloading")
+            if waiting:
+                parts.append(f"{waiting} waiting")
+            if done:
+                parts.append(f"{done} done")
+            if failed:
+                parts.append(f"{failed} failed")
+            text = "  ·  ".join(parts)
+            var = self._pane_count_vars.get(lane)
+            if var is not None and var.get() != text:
+                var.set(text)
+            # An empty list keeps only a small space: the others get the height
+            holder, row = self._pane_rows[lane]
+            weight = 1 if editor.pane_lines(lane) else 0
+            if int(holder.grid_rowconfigure(row, "weight")) != weight:
+                holder.grid_rowconfigure(row, weight=weight)
 
     def _redecorate_batch(self) -> None:
         """Favorites changed: rewrite every list line (tag, column width), then decorate."""

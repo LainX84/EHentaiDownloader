@@ -6,6 +6,49 @@ All notable changes to this fork of EHentai Downloader. Versions follow the rele
 
 ## [Unreleased]
 
+## [2.2.3] – 2026-12-01
+
+### Added
+- **Language flag in the lists** (desktop and Docker / web): every verified or downloaded gallery
+  shows the flag of its language next to the site logo (Japan, England for English, China, Korea,
+  Spain…; Portuguese uses Brazil). The language comes from the gallery tags; an E-Hentai / ExHentai
+  gallery without a language tag is Japanese, as the site shows it. `URLs.txt` and
+  `failed_downloads.txt` keep it as a two-letter code after the site (`✅ NHENTAI  EN | …`); older
+  lines are still read and get the code once the language is known. The flags (in `assets/flags/`)
+  are made from the MIT-licensed [flag-icons](https://github.com/lipis/flag-icons) set by
+  `tools/make_flags.py`; your own `<code>.png` in a `flags/` folder next to `URLs.txt` (Docker:
+  `/config/flags/`) wins over the bundled one.
+
+### Changed
+- **Batch Download split by site** (desktop and Docker / web): the batch list is now three lists,
+  one under the other — *E-Hentai / ExHentai*, *nhentai* and *hitomi* — each with its logo and a
+  header that counts its links and says what it is doing (downloading, waiting, done, failed). As
+  the three sites download at the same time, each list is the queue of one site and follows the
+  gallery it is downloading. Pasted, dropped or clipboard links go in the list of their site by
+  themselves, and a link typed in the wrong list moves to the right one. ▲ ▼ ✖ sit in the header of
+  each list and move lines inside it. `URLs.txt` is still one file (the three lists one after the
+  other). The desktop window opens a bit taller to make room for the three lists.
+
+### Fixed
+- **A short network hiccup no longer fails a hitomi gallery at once** (desktop and Docker / web):
+  when hitomi does not answer (connection timed out, network unreachable) while the rest of the
+  internet works, the program waits 15 s, then 45 s, and asks again before giving up. Before, the
+  first connection error ended the gallery. Only "name not found" (DNS) and "connection refused"
+  still look for a new data domain at once. nhentai pages wait the same way.
+- **No IPv6 route → IPv4 only** (mainly the Docker container, whose network has no IPv6): the
+  program checks whether the system can reach the IPv6 internet and, if not, connects to the sites
+  over IPv4 only. Before, every connection tried the IPv6 address too, and when a site did not
+  answer the log showed the misleading `[Errno 101] Network is unreachable` of IPv6 instead of the
+  real problem. The choice is written once in the log and checked again after connection errors.
+- Clearer reasons for network errors in the log ("connection timed out", "network unreachable",
+  "domain name not found (DNS)", "connection refused") instead of the whole urllib3 message, and
+  galleries that failed for this show *site not reachable (network)* in the lists.
+- **No more empty folders left in `temp/`** (desktop and Docker / web): the folder of an album is
+  made in `temp/` when the album starts, and it stayed there empty when the album was skipped
+  because it was already packed as a CBZ (a link added again), or when it failed before its first
+  image. Each album now removes its own temp folder at the end if it is empty, and at start the
+  program removes the empty folders left by older versions (folders with files are never touched).
+
 ## [2.2.2] – 2026-11-28
 
 ### Fixed
@@ -306,7 +349,9 @@ First release of the fork with ready-to-use apps.
 - **Start-up notice** (disclaimer: no warranty, developed with the help of Claude AI) with
   *Don't show this again for 30 days*; *Help* menu with GitHub page, license and about.
 
-[Unreleased]: https://github.com/LainX84/EHentaiDownloader/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/LainX84/EHentaiDownloader/compare/v2.2.3...HEAD
+[2.2.3]: https://github.com/LainX84/EHentaiDownloader/compare/v2.2.2...v2.2.3
+[2.2.2]: https://github.com/LainX84/EHentaiDownloader/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/LainX84/EHentaiDownloader/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/LainX84/EHentaiDownloader/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/LainX84/EHentaiDownloader/compare/v2.0.4...v2.1.0

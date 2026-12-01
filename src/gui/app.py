@@ -28,7 +28,7 @@ from src.config import (
 )
 from src import gui_dialogs, image_formats, paths, stats, tags as tag_utils, throttle, ui_theme
 from src.downloader.cbz_archive import set_comic_info
-from src.file_utils import append_session_banner, append_session_log
+from src.file_utils import append_session_banner, append_session_log, prune_empty_folders
 
 from src.gui.layout import LayoutMixin
 from src.gui.queue_view import QueueViewMixin
@@ -75,7 +75,8 @@ class EHentaiGUI(  # pylint: disable=too-many-ancestors,too-many-instance-attrib
         # Centre on screen
         self.update_idletasks()
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        w, h = 920, 660
+        # Taller than before: the batch list shows one list per site, one under the other
+        w, h = 920, max(660, min(860, sh - 100))
         self._initial_h = h
         self.geometry(f"{w}x{h}+{(sw - w)//2}+{(sh - h)//2}")
 
@@ -208,6 +209,10 @@ class EHentaiGUI(  # pylint: disable=too-many-ancestors,too-many-instance-attrib
         root_logger.addHandler(handler)
         root_logger.setLevel(logging.INFO)
         append_session_banner("GUI APPLICATION START")
+        # Only one copy runs (EHentaiDownloader.pyw) and nothing downloads yet: safe to tidy temp/
+        pruned = prune_empty_folders(config.TEMP_FOLDER)
+        if pruned:
+            logging.info("Cleanup: removed %d empty folder(s) left in temp/.", pruned)
 
     def _poll_queue(self) -> None:
         """Drain the inter-thread queue and update widgets. Called every 100 ms.

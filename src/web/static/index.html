@@ -90,8 +90,8 @@
 
   <section class="card tab-page hidden" id="tab-batch">
     <h2>Batch Download (URLs.txt)</h2>
-    <p class="sub">One URL per line, saved automatically. Paste any text with links: only gallery links are kept.<br>
-      You can keep adding links while the batch runs; ▲ ▼ or drag a line to change the order, ✕ to remove it (if it has not started yet).</p>
+    <p class="sub">Paste any text with links: each gallery link goes in the list of its site (saved automatically).<br>
+      The three sites download at the same time; ▲ ▼ or drag a line to change the order in its list, ✕ to remove it (if it has not started yet).</p>
     <div class="add-row">
       <textarea id="add-text" rows="2" spellcheck="false" placeholder="Paste here any text with gallery links (a page, a message…) and press Add, Ctrl+V on the list, or drag links anywhere onto the page."></textarea>
       <button class="btn accent" id="add-btn">＋ Add</button>
@@ -101,7 +101,7 @@
       <span><button class="btn accent small-btn" id="sort-yes">Sort</button>
       <button class="btn ghost small-btn" id="sort-no">No</button></span>
     </div>
-    <div id="batch-list" class="list" tabindex="0"></div>
+    <div id="batch-list" class="site-lists" tabindex="0"></div>
     <textarea id="batch-editor" class="editor hidden" spellcheck="false" wrap="off"></textarea>
     <div class="estimate sub" id="estimate"></div>
     <div class="btn-row">

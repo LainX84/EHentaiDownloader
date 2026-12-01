@@ -295,7 +295,7 @@ function inkFor(hex) {
   return 0.299 * r + 0.587 * g + 0.114 * b > 160 ? "#1A1A1A" : "#FFFFFF";
 }
 
-// Columns: ✅ | [logo] | [ NETORARE ] | 123 | Title — the link is not shown
+// Columns: ✅ | [logo][flag] | [ NETORARE ] | 123 | Title — the link is not shown
 function lineCells(line) {
   if (!line.status) return [el("span", { class: "st" }), el("span", { class: "txt wide", text: line.title || line.text || " " })];
   const cells = [el("span", { class: "st", text: STATUS_ICONS[line.status] || "" })];
@@ -304,7 +304,12 @@ function lineCells(line) {
   const badge = line.badge
     ? el("span", { class: "badge", text: line.badge, style: line.color ? `background:${line.color};color:${line.ink}` : "" })
     : el("span", {});
-  cells.push(el("span", { class: "c-site" }, logo), el("span", { class: "c-tag" }, badge),
+  // Flag of the gallery language (an empty space of the same size when it is unknown)
+  const flag = line.flag
+    ? el("img", { class: "flag", src: line.flag, alt: line.lang, title: line.lang_name || line.lang })
+    : el("span", { class: "flag none" });
+  if (line.flag) flag.addEventListener("error", () => flag.replaceWith(el("span", { class: "flag none" })), { once: true });
+  cells.push(el("span", { class: "c-site" }, logo, flag), el("span", { class: "c-tag" }, badge),
     el("span", { class: "c-pages", text: line.images ? String(line.images) : "-", title: "Images" }),
     el("span", { class: "txt", text: line.title || " " }));
   return cells;
@@ -316,61 +321,122 @@ function lineMovable(line) {
 
 let dragId = null;
 
+// The batch list is shown as one list per site, one under the other: each is the queue of
+// that site's lane (the three sites download at the same time). URLs.txt stays one list.
+const SITE_GROUPS = [
+  { lane: "eh", title: "E-Hentai / ExHentai", logo: "EHENTAI", sites: ["EHENTAI", "EXHENTAI"] },
+  { lane: "nh", title: "nhentai", logo: "NHENTAI", sites: ["NHENTAI"] },
+  { lane: "hi", title: "hitomi", logo: "HITOMI", sites: ["HITOMI"] },
+];
+
+// Lines of each site, in list order; a line without a link goes with the link before it
+function groupLines() {
+  const groups = SITE_GROUPS.map((g) => ({ ...g, lines: [] }));
+  let current = groups[0];
+  S.lines.forEach((line, index) => {
+    const found = groups.find((g) => g.sites.includes(line.site));
+    if (found && line.text.trim()) current = found;
+    current.lines.push({ line, index });
+  });
+  return groups;
+}
+
+function groupCount(group) {
+  const links = group.lines.filter(({ line }) => line.site && line.text.trim()).length;
+  if (!links) return "empty";
+  const n = (state) => group.lines.filter(({ line }) => line.state === state).length;
+  const parts = [`${links} link${links !== 1 ? "s" : ""}`];
+  if (n("active")) parts.push("⬇ downloading");
+  if (n("queued")) parts.push(`${n("queued")} waiting`);
+  if (n("done")) parts.push(`${n("done")} done`);
+  if (n("fail")) parts.push(`${n("fail")} failed`);
+  return parts.join("  ·  ");
+}
+
+let dragGroup = null;
+
 function renderLines() {
-  const box = $("#batch-list");
-  const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 4;
-  const scroll = box.scrollTop;
-  box.replaceChildren();
-  if (!S.lines.length) {
-    box.append(el("div", { class: "empty", text: "The list is empty: paste links above (or Ctrl+V here)." }));
-    return;
+  const wrap = $("#batch-list");
+  // Keep the scroll position of each list
+  const scrolls = {};
+  wrap.querySelectorAll(".site-list").forEach((sec) => {
+    const box = sec.querySelector(".list");
+    scrolls[sec.dataset.lane] = { top: box.scrollTop, atBottom: box.scrollTop + box.clientHeight >= box.scrollHeight - 4 };
+  });
+  wrap.replaceChildren();
+  for (const group of groupLines()) {
+    const box = el("div", { class: "list" });
+    const section = el("div", { class: `site-list${group.lines.length ? "" : " empty-site"}`, "data-lane": group.lane },
+      el("div", { class: "site-head" },
+        el("img", { src: `/sitelogo/${group.logo}`, alt: "" }),
+        el("b", { text: group.title }),
+        el("span", { class: "count", text: groupCount(group) })),
+      box);
+    wrap.append(section);
+    if (!group.lines.length) {
+      box.append(el("div", { class: "empty", text: "No links of this site: paste links above (or Ctrl+V here)." }));
+      continue;
+    }
+    renderGroup(box, group);
+    const saved = scrolls[group.lane];
+    if (saved) box.scrollTop = saved.atBottom ? box.scrollHeight : saved.top;
+    // Each list follows the gallery it is downloading when that line is not on screen
+    const active = box.querySelector(".line.active");
+    const visible = (row) => row.offsetTop >= box.scrollTop && row.offsetTop + row.offsetHeight <= box.scrollTop + box.clientHeight;
+    if (S.mode && active && !visible(active)) box.scrollTop = Math.max(0, active.offsetTop - box.offsetTop - 4);
   }
-  S.lines.forEach((line, i) => {
+}
+
+function renderGroup(box, group) {
+  const items = group.lines;
+  items.forEach(({ line, index }, i) => {
     const movable = lineMovable(line) && !!line.text.trim();
+    // ▲ ▼ move inside the list of the site: next to the line above / below of the same site
+    const prev = i > 0 ? items[i - 1].index : null;
+    const next = i < items.length - 1 ? items[i + 1].index : null;
     const row = el("div", { class: `line ${line.state}`, "data-id": line.id, draggable: movable ? "true" : false },
       el("span", { class: "no", text: String(i + 1) }),
       ...lineCells(line),
-      el("button", { class: "move", title: "Move up", text: "▲", disabled: !movable || i === 0,
-        onclick: () => moveLine(line.id, i - 1) }),
-      el("button", { class: "move", title: "Move down", text: "▼", disabled: !movable || i === S.lines.length - 1,
-        onclick: () => moveLine(line.id, i + 1) }),
+      el("button", { class: "move", title: "Move up", text: "▲", disabled: !movable || prev === null,
+        onclick: () => moveLine(line.id, prev) }),
+      el("button", { class: "move", title: "Move down", text: "▼", disabled: !movable || next === null,
+        onclick: () => moveLine(line.id, next) }),
       el("button", { class: "del", title: "Remove this line", text: "✕", onclick: () => deleteLine(line.id) }));
     if (movable) {
-      row.addEventListener("dragstart", (e) => { dragId = line.id; row.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
+      row.addEventListener("dragstart", (e) => {
+        dragId = line.id; dragGroup = group.lane; row.classList.add("dragging"); e.dataTransfer.effectAllowed = "move";
+      });
       row.addEventListener("dragend", () => {
         const dropped = dragId === null;
         dragId = null;
+        dragGroup = null;
         row.classList.remove("dragging");
         clearDropMarks();
         if (!dropped) renderLines();  // dropped outside the list: show the latest state
       });
     }
     row.addEventListener("dragover", (e) => {
-      if (dragId === null) return;
+      if (dragId === null || dragGroup !== group.lane) return;  // a line moves only inside its site's list
       e.preventDefault();
       const after = e.offsetY > row.clientHeight / 2;
       clearDropMarks();
       row.classList.add(after ? "drop-after" : "drop-before");
     });
     row.addEventListener("drop", (e) => {
-      if (dragId === null) return;
+      if (dragId === null || dragGroup !== group.lane) return;
       e.preventDefault();
       const from = S.lines.findIndex((l) => l.id === dragId);
-      let to = i + (e.offsetY > row.clientHeight / 2 ? 1 : 0);
+      const after = e.offsetY > row.clientHeight / 2;
+      let to = index + (after ? 1 : 0);
       if (from < to) to -= 1;
       const id = dragId;
       dragId = null;
+      dragGroup = null;
       clearDropMarks();
       if (from !== to) moveLine(id, to);
     });
     box.append(row);
   });
-  box.scrollTop = atBottom ? box.scrollHeight : scroll;
-  // Follow the downloads only when none of them is on screen: with two sites at once the
-  // list would otherwise jump between them
-  const actives = [...box.querySelectorAll(".line.active")];
-  const visible = (row) => row.offsetTop >= box.scrollTop && row.offsetTop + row.offsetHeight <= box.scrollTop + box.clientHeight;
-  if (S.mode && actives.length && !actives.some(visible)) actives[0].scrollIntoView({ block: "nearest" });
 }
 
 function clearDropMarks() {
